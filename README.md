@@ -106,3 +106,27 @@ python -m scripts.treinar_modelo_campeao
 
 O arquivo `.joblib` e gerado localmente e ignorado pelo Git; execute novamente
 esse comando para recria-lo antes de iniciar o servico.
+
+## Modulo de servico
+
+Com o modelo treinado, inicie a API:
+
+```powershell
+python -m uvicorn scripts.api_imdb:app --reload
+```
+
+Abra `http://127.0.0.1:8000/docs` para demonstrar e testar a API interativamente.
+O endpoint `GET /genres` lista generos reconhecidos pelo modelo. Envie uma
+previsao para `POST /predict`:
+
+```json
+{
+  "titleType": "movie",
+  "startYear": 2026,
+  "runtimeMinutes": 110,
+  "genres": ["Drama", "Comedy"]
+}
+```
+
+`GET /health` verifica se o servico iniciou. A API valida tipo, ano, duracao e
+generos; se o modelo nao existir, informa o comando para treina-lo.
