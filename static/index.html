@@ -3,35 +3,71 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#0a0c10">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0c10'/%3E%3Cpath d='M32 10l6.8 14 15.2 2.2-11 10.7 2.6 15.1L32 44.8 18.4 52l2.6-15.1-11-10.7L25.2 24z' fill='%23f5c518'/%3E%3C/svg%3E">
   <title>Previsão de nota IMDb</title>
   <style>
     :root {
-      color-scheme: light;
-      font-family: Inter, "Segoe UI", Arial, sans-serif;
-      color: #172033;
-      background: #f3f5f9;
+      color-scheme: dark;
+      font-family: Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
       font-synthesis: none;
       text-rendering: optimizeLegibility;
-      --blue: #3157d5;
-      --blue-dark: #2444ae;
-      --muted: #647087;
-      --line: #e2e7f0;
-      --surface: #fff;
+
+      --bg: #0a0c10;
+      --surface: #121620;
+      --surface-2: #171c28;
+      --surface-3: #1d2331;
+      --line: #232a3b;
+      --line-strong: #323c54;
+      --text: #e9edf5;
+      --muted: #8e9ab2;
+      --faint: #5f6b83;
+
+      --gold: #f5c518;
+      --gold-strong: #ffd84a;
+      --gold-soft: rgb(245 197 24 / 12%);
+      --gold-line: rgb(245 197 24 / 38%);
+
+      --good: #43d18b;
+      --warn: #ff9f43;
+      --bad: #ff6b6b;
+
+      --radius: 16px;
+      --shadow: 0 18px 50px rgb(0 0 0 / 38%);
     }
 
     * { box-sizing: border-box; }
 
-    body { margin: 0; min-width: 320px; }
+    html { background: var(--bg); }
 
-    button, input, select { font: inherit; }
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(900px 520px at 10% -12%, rgb(245 197 24 / 9%), transparent 62%),
+        radial-gradient(780px 520px at 100% 0%, rgb(86 118 255 / 10%), transparent 58%),
+        var(--bg);
+      background-repeat: no-repeat;
+    }
 
+    button, input, select { font: inherit; color: inherit; }
     button { cursor: pointer; }
 
+    :focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+
     .topbar {
-      color: #fff;
-      background: #111827;
-      border-bottom: 4px solid #f5c518;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      border-bottom: 1px solid var(--line);
+      background: rgb(10 12 16 / 80%);
+      backdrop-filter: blur(14px);
     }
 
     .topbar-inner, main {
@@ -40,7 +76,7 @@
     }
 
     .topbar-inner {
-      min-height: 76px;
+      min-height: 68px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -51,62 +87,90 @@
 
     .brand-mark {
       display: grid;
-      width: 42px;
-      height: 32px;
+      width: 44px;
+      height: 30px;
       place-items: center;
       border-radius: 6px;
-      background: #f5c518;
-      color: #111827;
+      background: var(--gold);
+      color: #0a0c10;
       font-size: 15px;
       font-weight: 900;
+      letter-spacing: -.02em;
+      box-shadow: 0 0 22px rgb(245 197 24 / 28%);
     }
 
     .brand-name { font-size: 15px; font-weight: 750; }
-    .brand-caption { margin-top: 3px; color: #b7c0d0; font-size: 12px; }
+    .brand-caption { margin-top: 2px; color: var(--muted); font-size: 12px; }
 
     .status {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      color: #d3dae6;
-      font-size: 13px;
+      padding: 7px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
     }
 
     .status-dot {
-      width: 9px;
-      height: 9px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: #f5c518;
+      background: var(--gold);
     }
 
-    .status.online .status-dot { background: #43d18b; }
-    .status.offline .status-dot { background: #ff6b6b; }
+    .status.online { color: #bfeed7; }
+    .status.online .status-dot { background: var(--good); box-shadow: 0 0 10px var(--good); }
+    .status.offline { color: #ffc4c4; }
+    .status.offline .status-dot { background: var(--bad); box-shadow: 0 0 10px var(--bad); }
 
-    main { padding: 38px 0 52px; }
+    main { padding: 52px 0 56px; }
 
-    .intro { margin-bottom: 24px; }
+    .intro { max-width: 760px; margin-bottom: 30px; }
 
     .eyebrow {
-      margin: 0 0 8px;
-      color: var(--blue);
-      font-size: 12px;
+      display: inline-block;
+      margin: 0 0 14px;
+      padding: 5px 11px;
+      border: 1px solid var(--gold-line);
+      border-radius: 999px;
+      background: var(--gold-soft);
+      color: var(--gold-strong);
+      font-size: 11px;
       font-weight: 800;
       letter-spacing: .1em;
       text-transform: uppercase;
     }
 
-    h1 { margin: 0; font-size: clamp(28px, 4vw, 38px); letter-spacing: -.04em; }
+    h1 {
+      margin: 0;
+      font-size: clamp(32px, 5vw, 52px);
+      line-height: 1.05;
+      letter-spacing: -.045em;
+    }
+
+    h1 em {
+      font-style: normal;
+      background: linear-gradient(90deg, var(--gold-strong), var(--gold) 55%, #ff9f43);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
 
     .intro p:last-child {
-      max-width: 710px;
-      margin: 10px 0 0;
+      max-width: 640px;
+      margin: 16px 0 0;
       color: var(--muted);
-      line-height: 1.6;
+      font-size: 16px;
+      line-height: 1.65;
     }
 
     .layout {
       display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(280px, .75fr);
+      grid-template-columns: minmax(0, 1.3fr) minmax(300px, .8fr);
       align-items: start;
       gap: 22px;
     }
@@ -114,49 +178,114 @@
     .card {
       overflow: hidden;
       border: 1px solid var(--line);
-      border-radius: 14px;
-      background: var(--surface);
-      box-shadow: 0 8px 26px rgb(23 32 51 / 5%);
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, var(--surface-2), var(--surface) 140px);
+      box-shadow: var(--shadow);
     }
 
     .card-heading {
-      padding: 21px 24px 17px;
+      padding: 22px 26px 18px;
       border-bottom: 1px solid var(--line);
     }
 
-    .card-heading h2 { margin: 0; font-size: 18px; }
+    .card-heading h2 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
     .card-heading p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
-    .form-content { padding: 22px 24px 24px; }
 
-    .field { margin-bottom: 20px; }
+    .form-content { padding: 24px 26px 26px; }
+
+    .field { margin-bottom: 22px; }
 
     .field label, .field-title {
       display: block;
-      margin-bottom: 7px;
+      margin-bottom: 8px;
+      color: #cfd6e4;
       font-size: 13px;
       font-weight: 700;
     }
 
-    .help { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    fieldset.field { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
+    fieldset.field legend { padding: 0; }
+
+    .help { margin: 7px 0 0; color: var(--faint); font-size: 12px; line-height: 1.45; }
 
     select, input[type="number"], input[type="search"] {
       width: 100%;
-      min-height: 44px;
-      padding: 10px 12px;
-      border: 1px solid #ccd4e1;
-      border-radius: 8px;
+      min-height: 46px;
+      padding: 10px 13px;
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
       outline: none;
-      background: #fff;
-      color: #172033;
+      background: var(--bg);
+      color: var(--text);
+      transition: border-color .15s, box-shadow .15s;
     }
+
+    select { appearance: none; background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+      background-position: calc(100% - 20px) 20px, calc(100% - 15px) 20px;
+      background-size: 5px 5px;
+      background-repeat: no-repeat;
+      padding-right: 38px;
+    }
+
+    select:hover, input:hover { border-color: #43506c; }
 
     select:focus, input:focus {
-      border-color: var(--blue);
-      box-shadow: 0 0 0 3px rgb(49 87 213 / 13%);
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px rgb(245 197 24 / 16%);
     }
 
-    .two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    ::placeholder { color: var(--faint); }
 
+    .two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+
+    /* sliders */
+    input[type="range"] {
+      --pct: 50%;
+      width: 100%;
+      height: 18px;
+      margin: 12px 0 0;
+      padding: 0;
+      background: transparent;
+      appearance: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--gold) var(--pct), var(--surface-3) var(--pct));
+    }
+
+    input[type="range"]::-moz-range-track { height: 5px; border-radius: 999px; background: var(--surface-3); }
+    input[type="range"]::-moz-range-progress { height: 5px; border-radius: 999px; background: var(--gold); }
+
+    input[type="range"]::-webkit-slider-thumb {
+      width: 16px;
+      height: 16px;
+      margin-top: -5.5px;
+      border: 2px solid var(--bg);
+      border-radius: 50%;
+      background: var(--gold-strong);
+      box-shadow: 0 0 0 1px var(--gold), 0 2px 8px rgb(0 0 0 / 50%);
+      appearance: none;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border: 2px solid var(--bg);
+      border-radius: 50%;
+      background: var(--gold-strong);
+      box-shadow: 0 0 0 1px var(--gold);
+    }
+
+    input[type="range"]:focus { box-shadow: none; }
+    input[type="range"]:focus-visible { outline: none; }
+    input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgb(245 197 24 / 30%); }
+
+    /* genres */
     .genre-toolbar {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
@@ -166,138 +295,289 @@
 
     .genre-count { color: var(--muted); font-size: 12px; white-space: nowrap; }
 
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      min-height: 32px;
+      margin-top: 12px;
+    }
+
+    .chip-empty { align-self: center; color: var(--faint); font-size: 12px; }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 7px 5px 11px;
+      border: 1px solid var(--gold-line);
+      border-radius: 999px;
+      background: var(--gold-soft);
+      color: var(--gold-strong);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .chip button {
+      display: grid;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: rgb(245 197 24 / 20%);
+      color: inherit;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .chip button:hover { background: rgb(245 197 24 / 38%); }
+
     .genre-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-      max-height: 218px;
-      margin-top: 11px;
+      gap: 6px;
+      max-height: 208px;
+      margin-top: 10px;
       padding: 10px;
       overflow: auto;
       border: 1px solid var(--line);
-      border-radius: 9px;
-      background: #fafbfe;
+      border-radius: 12px;
+      background: var(--bg);
+      scrollbar-color: var(--line-strong) transparent;
     }
 
     .genre-option {
       display: flex;
       align-items: center;
-      gap: 7px;
-      min-height: 34px;
-      padding: 6px 8px;
+      gap: 8px;
+      min-height: 36px;
+      padding: 6px 9px;
       border: 1px solid transparent;
-      border-radius: 6px;
-      color: #354158;
-      font-size: 12px;
+      border-radius: 8px;
+      color: #b7c1d6;
+      font-size: 12.5px;
       cursor: pointer;
+      transition: background .12s, border-color .12s, color .12s;
     }
 
-    .genre-option:hover { background: #eef2ff; }
-    .genre-option:has(input:checked) { border-color: #bfcaf8; background: #edf1ff; color: #233eaa; }
-    .genre-option input { accent-color: var(--blue); }
-    .genre-option.disabled { opacity: .48; cursor: not-allowed; }
+    .genre-option:hover { background: var(--surface-3); }
 
-    .button-row { display: flex; align-items: center; gap: 10px; }
+    .genre-option:has(input:checked) {
+      border-color: var(--gold-line);
+      background: var(--gold-soft);
+      color: var(--gold-strong);
+    }
+
+    .genre-option:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 1px; }
+    .genre-option input { accent-color: var(--gold); }
+    .genre-option.disabled { opacity: .4; cursor: not-allowed; }
+    .genre-option[hidden] { display: none; }
+
+    /* buttons */
+    .button-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
 
     .primary-button, .secondary-button, .example-button {
-      min-height: 42px;
-      padding: 10px 15px;
-      border-radius: 8px;
-      font-weight: 700;
+      min-height: 46px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-weight: 750;
+      transition: background .15s, border-color .15s, transform .08s, box-shadow .15s;
     }
 
     .primary-button {
-      border: 1px solid var(--blue);
-      background: var(--blue);
-      color: #fff;
+      border: 1px solid var(--gold);
+      background: linear-gradient(180deg, var(--gold-strong), var(--gold));
+      color: #14110a;
+      box-shadow: 0 8px 24px rgb(245 197 24 / 20%);
     }
 
-    .primary-button:hover:not(:disabled) { background: var(--blue-dark); }
+    .primary-button:hover:not(:disabled) { box-shadow: 0 10px 30px rgb(245 197 24 / 32%); filter: brightness(1.04); }
+    .primary-button:active:not(:disabled) { transform: translateY(1px); }
     .primary-button:disabled { cursor: wait; opacity: .65; }
 
     .secondary-button, .example-button {
-      border: 1px solid var(--line);
-      background: #fff;
-      color: #354158;
+      border: 1px solid var(--line-strong);
+      background: var(--surface-2);
+      color: #c3ccdd;
     }
 
-    .secondary-button:hover, .example-button:hover { border-color: #aab8d2; background: #f8f9fc; }
-
-    .result-card { min-height: 255px; }
-
-    .result-content { padding: 22px 24px 24px; }
-
-    .result-placeholder {
-      display: grid;
-      min-height: 150px;
-      place-items: center;
-      color: var(--muted);
-      text-align: center;
-      font-size: 14px;
-      line-height: 1.55;
-    }
-
-    .result-placeholder span { display: block; font-size: 30px; margin-bottom: 8px; }
-
-    .result-value {
-      margin: 8px 0 2px;
-      color: var(--blue);
-      font-size: 56px;
-      font-weight: 800;
-      letter-spacing: -.06em;
-    }
-
-    .result-scale { color: var(--muted); font-size: 13px; }
+    .secondary-button:hover, .example-button:hover { border-color: #4a5875; background: var(--surface-3); color: var(--text); }
 
     .message {
       display: none;
       margin-top: 16px;
-      padding: 12px 13px;
-      border-radius: 8px;
+      padding: 12px 14px;
+      border-radius: 10px;
       font-size: 13px;
       line-height: 1.5;
     }
 
     .message.visible { display: block; }
-    .message.error { border: 1px solid #f0c4c4; background: #fff3f2; color: #9d2929; }
-    .message.success { border: 1px solid #b8e3cc; background: #effbf4; color: #17613c; }
+    .message.error { border: 1px solid rgb(255 107 107 / 38%); background: rgb(255 107 107 / 10%); color: #ffb4b4; }
+    .message.success { border: 1px solid rgb(67 209 139 / 34%); background: rgb(67 209 139 / 9%); color: #a9efcb; }
 
-    .examples { margin-top: 22px; }
-    .examples h3 { margin: 0 0 11px; font-size: 14px; }
-    .example-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .example-button { min-height: 38px; padding: 8px 9px; font-size: 12px; text-align: left; }
+    /* result */
+    aside { display: grid; gap: 16px; }
 
-    .info-card { margin-top: 16px; padding: 18px 20px; }
-    .info-card h2 { margin: 0 0 8px; font-size: 15px; }
-    .info-card p, .info-card li { color: var(--muted); font-size: 12px; line-height: 1.55; }
-    .info-card p { margin: 0; }
-    .info-card ul { margin: 9px 0 0; padding-left: 18px; }
+    .result-content { padding: 24px 26px 26px; }
 
-    .footer-note {
-      margin: 20px 2px 0;
+    .result-placeholder {
+      display: grid;
+      min-height: 220px;
+      place-items: center;
       color: var(--muted);
-      font-size: 12px;
+      text-align: center;
+      font-size: 14px;
       line-height: 1.6;
     }
 
-    .footer-note a { color: var(--blue); font-weight: 700; }
+    .result-placeholder .ghost {
+      display: grid;
+      width: 96px;
+      height: 96px;
+      margin: 0 auto 14px;
+      place-items: center;
+      border: 2px dashed var(--line-strong);
+      border-radius: 50%;
+      color: var(--faint);
+      font-size: 32px;
+    }
 
-    @media (max-width: 760px) {
-      main { padding-top: 28px; }
+    .result-placeholder strong { color: var(--text); }
+
+    .gauge-wrap { position: relative; width: 190px; height: 190px; margin: 4px auto 0; }
+    .gauge { width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
+    .gauge-track { fill: none; stroke: var(--surface-3); stroke-width: 11; }
+
+    .gauge-bar {
+      --tier: var(--gold);
+      fill: none;
+      stroke: var(--tier);
+      stroke-width: 11;
+      stroke-linecap: round;
+      stroke-dasharray: 326.73;
+      stroke-dashoffset: 326.73;
+      filter: drop-shadow(0 0 7px var(--tier));
+      transition: stroke-dashoffset 1s cubic-bezier(.2, .8, .2, 1), stroke .3s;
+    }
+
+    .gauge-center {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      text-align: center;
+    }
+
+    .result-value {
+      font-size: 54px;
+      font-weight: 850;
+      line-height: 1;
+      letter-spacing: -.05em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .result-scale { margin-top: 6px; color: var(--muted); font-size: 12px; }
+
+    .tier {
+      display: flex;
+      width: fit-content;
+      align-items: center;
+      gap: 8px;
+      margin: 18px auto 0;
+      padding: 6px 14px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: var(--bg);
+      font-size: 13px;
+      font-weight: 750;
+    }
+
+    .tier-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tier-color, var(--gold)); box-shadow: 0 0 9px var(--tier-color, var(--gold)); }
+
+    .stars { display: flex; justify-content: center; gap: 3px; margin-top: 14px; color: var(--surface-3); font-size: 18px; letter-spacing: 1px; }
+    .stars .on { color: var(--gold); }
+
+    .summary { margin: 16px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; text-align: center; }
+
+    /* side cards */
+    .info-card { padding: 20px 22px; }
+    .info-card h2 { margin: 0 0 8px; font-size: 15px; }
+    .info-card p, .info-card li { color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+    .info-card p { margin: 0; }
+    .info-card ul { margin: 10px 0 0; padding-left: 18px; }
+    .info-card li::marker { color: var(--gold); }
+
+    .example-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+    .example-button { min-height: 40px; padding: 8px 11px; font-size: 12.5px; text-align: left; }
+
+    .history-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+    .link-button {
+      padding: 2px 0;
+      border: 0;
+      background: none;
+      color: var(--muted);
+      font-size: 12px;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .link-button:hover { color: var(--gold-strong); }
+
+    .history-list { display: grid; gap: 7px; margin: 12px 0 0; padding: 0; list-style: none; }
+    .history-empty { margin-top: 10px; color: var(--faint); font-size: 12.5px; }
+
+    .history-item {
+      display: grid;
+      width: 100%;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      text-align: left;
+    }
+
+    .history-item:hover { border-color: var(--gold-line); background: var(--surface-2); }
+    .history-meta { min-width: 0; font-size: 12.5px; font-weight: 700; }
+    .history-meta small { display: block; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 11.5px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+    .history-score { color: var(--gold-strong); font-size: 18px; font-weight: 850; font-variant-numeric: tabular-nums; }
+
+    .footer-note {
+      margin: 28px 2px 0;
+      color: var(--faint);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    .footer-note a { color: var(--gold-strong); font-weight: 700; }
+    .footer-note code { padding: 2px 6px; border-radius: 5px; background: var(--surface-2); color: #c3ccdd; }
+
+    @media (max-width: 860px) {
+      main { padding-top: 36px; }
       .layout { grid-template-columns: 1fr; }
       .genre-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @media (max-width: 480px) {
       .topbar-inner, main { width: min(100% - 24px, 1120px); }
-      .topbar-inner { min-height: 68px; }
-      .status { font-size: 11px; }
-      .card-heading, .form-content, .result-content { padding-left: 17px; padding-right: 17px; }
+      .brand-caption { display: none; }
+      .card-heading, .form-content, .result-content { padding-left: 18px; padding-right: 18px; }
       .two-columns { grid-template-columns: 1fr; gap: 0; }
-      .genre-toolbar { grid-template-columns: 1fr; gap: 7px; }
+      .genre-toolbar { grid-template-columns: 1fr; gap: 8px; }
       .genre-count { justify-self: end; }
       .button-row { align-items: stretch; flex-direction: column; }
       .example-list { grid-template-columns: 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
     }
   </style>
 </head>
@@ -320,7 +600,7 @@
 
   <main>
     <section class="intro">
-      <p class="eyebrow">Projeto de Engenharia de Sistemas Inteligentes</p>
+      <p class="eyebrow">Engenharia de Sistemas Inteligentes · CK0444</p>
       <h1>Estime a nota de um título</h1>
       <p>Informe o tipo, o ano, a duração e os gêneros. O modelo usa essas características para estimar uma nota na escala IMDb de 1 a 10.</p>
     </section>
@@ -347,21 +627,24 @@
             <div class="field">
               <label for="startYear">Ano de lançamento</label>
               <input id="startYear" name="startYear" type="number" min="1888" max="2100" step="1" value="2026" required>
+              <input id="startYearRange" type="range" min="1888" max="2100" step="1" value="2026" aria-label="Ajustar ano de lançamento" tabindex="-1">
               <p class="help">Informe um ano inteiro entre 1888 e 2100.</p>
             </div>
             <div class="field">
               <label for="runtimeMinutes">Duração em minutos</label>
               <input id="runtimeMinutes" name="runtimeMinutes" type="number" min="1" max="600" step="1" value="110" required>
+              <input id="runtimeRange" type="range" min="1" max="600" step="1" value="110" aria-label="Ajustar duração em minutos" tabindex="-1">
               <p class="help">Informe um número inteiro entre 1 e 600.</p>
             </div>
           </div>
 
-          <fieldset class="field" style="border:0;padding:0;margin-left:0;margin-right:0">
+          <fieldset class="field">
             <legend class="field-title">Gêneros</legend>
             <div class="genre-toolbar">
               <input id="genre-search" type="search" placeholder="Buscar gênero..." aria-label="Buscar gênero">
               <span id="genre-count" class="genre-count">Carregando gêneros...</span>
             </div>
+            <div id="genre-chips" class="chip-row" aria-label="Gêneros selecionados"></div>
             <div id="genre-grid" class="genre-grid" aria-label="Selecione os gêneros"></div>
             <p class="help">Escolha de 1 a 5 gêneros. A lista vem dos gêneros disponíveis no modelo.</p>
           </fieldset>
@@ -375,18 +658,29 @@
       </section>
 
       <aside>
-        <section class="card result-card" aria-labelledby="result-title">
+        <section id="result-card" class="card" aria-labelledby="result-title">
           <div class="card-heading">
             <h2 id="result-title">Resultado da estimativa</h2>
             <p>A resposta da API aparecerá aqui.</p>
           </div>
           <div class="result-content">
             <div id="result-placeholder" class="result-placeholder">
-              <div><span aria-hidden="true">◎</span>Preencha os dados e clique em<br><strong>Estimar nota</strong>.</div>
+              <div><div class="ghost" aria-hidden="true">★</div>Preencha os dados e clique em<br><strong>Estimar nota</strong>.</div>
             </div>
             <div id="result-output" hidden>
-              <div id="result-value" class="result-value">—</div>
-              <div id="result-scale" class="result-scale">Escala IMDb de 1 a 10</div>
+              <div class="gauge-wrap">
+                <svg class="gauge" viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="gauge-track" cx="60" cy="60" r="52"></circle>
+                  <circle id="gauge-bar" class="gauge-bar" cx="60" cy="60" r="52"></circle>
+                </svg>
+                <div class="gauge-center">
+                  <div id="result-value" class="result-value">—</div>
+                  <div id="result-scale" class="result-scale">Escala IMDb de 1 a 10</div>
+                </div>
+              </div>
+              <div id="tier" class="tier"><span class="tier-dot" aria-hidden="true"></span><span id="tier-label">—</span></div>
+              <div id="stars" class="stars" aria-hidden="true"></div>
+              <p id="summary" class="summary"></p>
             </div>
             <div id="result-message" class="message" role="status" aria-live="polite"></div>
           </div>
@@ -395,12 +689,21 @@
         <section class="card info-card" aria-labelledby="examples-title">
           <h2 id="examples-title">Exemplos prontos</h2>
           <p>Clique em um exemplo para preencher o formulário. Você ainda pode editar os campos antes de enviar.</p>
-          <div class="example-list" style="margin-top:12px">
+          <div class="example-list">
             <button class="example-button" type="button" data-example="movie">Filme de cinema</button>
             <button class="example-button" type="button" data-example="tvMovie">Filme para TV</button>
             <button class="example-button" type="button" data-example="tvSeries">Série</button>
             <button class="example-button" type="button" data-example="tvMiniSeries">Minissérie</button>
           </div>
+        </section>
+
+        <section class="card info-card" aria-labelledby="history-title">
+          <div class="history-head">
+            <h2 id="history-title">Últimas estimativas</h2>
+            <button id="history-clear" class="link-button" type="button" hidden>Limpar</button>
+          </div>
+          <p id="history-empty" class="history-empty">Suas estimativas aparecerão aqui. Clique em uma para refazer a consulta.</p>
+          <ul id="history-list" class="history-list"></ul>
         </section>
 
         <section class="card info-card" aria-labelledby="limits-title">
@@ -409,7 +712,7 @@
             <li>Tipo: filme, filme para TV, série ou minissérie.</li>
             <li>Ano: de 1888 a 2100.</li>
             <li>Duração: de 1 a 600 minutos.</li>
-            <li>Gêneros: de 1 a 5, escolhidos entre os 27 disponíveis.</li>
+            <li>Gêneros: de 1 a 5, entre os <span id="genre-total">disponíveis</span> reconhecidos pelo modelo.</li>
           </ul>
           <p style="margin-top:10px">Esta versão não recebe orçamento, elenco, diretor ou sinopse. A nota é uma estimativa do modelo, não uma nota oficial nem garantia do resultado futuro.</p>
         </section>
@@ -425,6 +728,7 @@
   <script>
     const form = document.getElementById("prediction-form");
     const genreGrid = document.getElementById("genre-grid");
+    const genreChips = document.getElementById("genre-chips");
     const genreSearch = document.getElementById("genre-search");
     const genreCount = document.getElementById("genre-count");
     const submitButton = document.getElementById("submit-button");
@@ -432,6 +736,27 @@
     const resultMessage = document.getElementById("result-message");
     const resultOutput = document.getElementById("result-output");
     const resultPlaceholder = document.getElementById("result-placeholder");
+    const resultCard = document.getElementById("result-card");
+    const gaugeBar = document.getElementById("gauge-bar");
+    const historyList = document.getElementById("history-list");
+    const historyEmpty = document.getElementById("history-empty");
+    const historyClear = document.getElementById("history-clear");
+    const yearInput = form.elements.startYear;
+    const runtimeInput = form.elements.runtimeMinutes;
+    const yearRange = document.getElementById("startYearRange");
+    const runtimeRange = document.getElementById("runtimeRange");
+
+    const GAUGE_LENGTH = 326.73;
+    const HISTORY_KEY = "imdb-previsoes";
+    const HISTORY_LIMIT = 5;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const typeLabels = {
+      "movie": "Filme de cinema",
+      "tvMovie": "Filme para TV",
+      "tvSeries": "Série",
+      "tvMiniSeries": "Minissérie"
+    };
     const genreNames = {
       "action": "Ação",
       "adventure": "Aventura",
@@ -467,6 +792,21 @@
       "tvSeries": { titleType: "tvSeries", startYear: 2025, runtimeMinutes: 45, genres: ["crime", "drama"] },
       "tvMiniSeries": { titleType: "tvMiniSeries", startYear: 2025, runtimeMinutes: 50, genres: ["mystery", "thriller"] }
     };
+    // Faixas descrevem apenas o valor numerico da estimativa.
+    const tiers = [
+      { min: 7.5, label: "Faixa alta", color: "#43d18b" },
+      { min: 6.5, label: "Faixa boa", color: "#f5c518" },
+      { min: 5.0, label: "Faixa média", color: "#ff9f43" },
+      { min: 0, label: "Faixa baixa", color: "#ff6b6b" }
+    ];
+
+    function genreLabel(genre) {
+      return genreNames[genre] || genre;
+    }
+
+    function formatRating(value) {
+      return Number(value).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
 
     function showMessage(element, text, kind) {
       element.textContent = text;
@@ -478,26 +818,96 @@
       element.className = "message";
     }
 
+    function resetResult() {
+      clearMessage(resultMessage);
+      resultOutput.hidden = true;
+      resultPlaceholder.hidden = false;
+      gaugeBar.style.strokeDashoffset = GAUGE_LENGTH;
+    }
+
+    /* ---------- sliders ---------- */
+    function paintRange(range) {
+      const min = Number(range.min);
+      const max = Number(range.max);
+      const pct = ((Number(range.value) - min) / (max - min)) * 100;
+      range.style.setProperty("--pct", pct + "%");
+    }
+
+    function bindRange(numberInput, range) {
+      range.addEventListener("input", () => {
+        numberInput.value = range.value;
+        paintRange(range);
+      });
+      numberInput.addEventListener("input", () => {
+        const value = Number(numberInput.value);
+        if (numberInput.value !== "" && !Number.isNaN(value)) {
+          range.value = Math.min(Math.max(value, Number(range.min)), Number(range.max));
+        }
+        paintRange(range);
+      });
+    }
+
+    function syncRanges() {
+      [[yearInput, yearRange], [runtimeInput, runtimeRange]].forEach(([input, range]) => {
+        const value = Number(input.value);
+        if (!Number.isNaN(value)) {
+          range.value = Math.min(Math.max(value, Number(range.min)), Number(range.max));
+        }
+        paintRange(range);
+      });
+    }
+
+    /* ---------- genres ---------- */
     function selectedGenres() {
       return Array.from(genreGrid.querySelectorAll('input[name="genres"]:checked'))
         .map((input) => input.value);
     }
 
+    function renderChips(selected) {
+      genreChips.replaceChildren();
+      if (selected.length === 0) {
+        const empty = document.createElement("span");
+        empty.className = "chip-empty";
+        empty.textContent = "Nenhum gênero selecionado ainda.";
+        genreChips.append(empty);
+        return;
+      }
+      selected.forEach((genre) => {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.append(document.createTextNode(genreLabel(genre)));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", "Remover " + genreLabel(genre));
+        remove.addEventListener("click", () => {
+          const checkbox = genreGrid.querySelector('input[value="' + CSS.escape(genre) + '"]');
+          if (checkbox) {
+            checkbox.checked = false;
+            updateGenreControls();
+          }
+        });
+        chip.append(remove);
+        genreChips.append(chip);
+      });
+    }
+
     function updateGenreControls() {
-      const selected = selectedGenres().length;
-      genreCount.textContent = selected + " de 5 selecionados";
+      const selected = selectedGenres();
+      genreCount.textContent = selected.length + " de 5 selecionados";
       genreGrid.querySelectorAll(".genre-option").forEach((label) => {
         const checkbox = label.querySelector("input");
-        const atLimit = selected >= 5 && !checkbox.checked;
+        const atLimit = selected.length >= 5 && !checkbox.checked;
         checkbox.disabled = atLimit;
         label.classList.toggle("disabled", atLimit);
       });
+      renderChips(selected);
     }
 
     function addGenreOption(genre) {
       const label = document.createElement("label");
       label.className = "genre-option";
-      label.dataset.search = (genre + " " + (genreNames[genre] || genre)).toLocaleLowerCase("pt-BR");
+      label.dataset.search = (genre + " " + genreLabel(genre)).toLocaleLowerCase("pt-BR");
 
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
@@ -506,9 +916,14 @@
       checkbox.addEventListener("change", updateGenreControls);
 
       const text = document.createElement("span");
-      text.textContent = genreNames[genre] || genre;
+      text.textContent = genreLabel(genre);
       label.append(checkbox, text);
       genreGrid.append(label);
+    }
+
+    function resetGenreSearch() {
+      genreSearch.value = "";
+      genreGrid.querySelectorAll(".genre-option").forEach((label) => { label.hidden = false; });
     }
 
     async function loadGenres() {
@@ -518,6 +933,7 @@
       }
       const data = await response.json();
       data.genres.forEach(addGenreOption);
+      document.getElementById("genre-total").textContent = String(data.genres.length);
       updateGenreControls();
     }
 
@@ -535,22 +951,144 @@
       }
     }
 
-    function fillExample(type) {
-      const example = examples[type];
-      form.elements.titleType.value = example.titleType;
-      form.elements.startYear.value = example.startYear;
-      form.elements.runtimeMinutes.value = example.runtimeMinutes;
+    function fillForm(values) {
+      form.elements.titleType.value = values.titleType;
+      yearInput.value = values.startYear;
+      runtimeInput.value = values.runtimeMinutes;
       genreGrid.querySelectorAll('input[name="genres"]').forEach((checkbox) => {
-        checkbox.checked = example.genres.includes(checkbox.value);
+        checkbox.checked = values.genres.includes(checkbox.value);
       });
-      genreSearch.value = "";
-      genreGrid.querySelectorAll(".genre-option").forEach((label) => { label.hidden = false; });
+      resetGenreSearch();
       updateGenreControls();
+      syncRanges();
       clearMessage(formMessage);
-      clearMessage(resultMessage);
-      resultOutput.hidden = true;
-      resultPlaceholder.hidden = false;
+      resetResult();
     }
+
+    /* ---------- result ---------- */
+    function tierFor(rating) {
+      return tiers.find((tier) => rating >= tier.min);
+    }
+
+    function renderStars(rating) {
+      const stars = document.getElementById("stars");
+      stars.replaceChildren();
+      const filled = Math.round(rating / 2);
+      for (let index = 1; index <= 5; index += 1) {
+        const star = document.createElement("span");
+        star.textContent = "★";
+        if (index <= filled) star.className = "on";
+        stars.append(star);
+      }
+    }
+
+    function animateValue(target) {
+      const element = document.getElementById("result-value");
+      if (reduceMotion) {
+        element.textContent = formatRating(target);
+        return;
+      }
+      const start = performance.now();
+      const duration = 900;
+      function step(now) {
+        const progress = Math.min((now - start) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        element.textContent = formatRating(target * eased);
+        if (progress < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    function showResult(rating, scale, request) {
+      const tier = tierFor(rating);
+      gaugeBar.style.setProperty("--tier", tier.color);
+      document.getElementById("tier").style.setProperty("--tier-color", tier.color);
+      document.getElementById("tier-label").textContent = tier.label + " da escala";
+      document.getElementById("result-scale").textContent = scale || "Escala IMDb de 1 a 10";
+      document.getElementById("summary").textContent =
+        typeLabels[request.titleType] + " · " + request.startYear + " · " + request.runtimeMinutes + " min · " +
+        request.genres.map(genreLabel).join(", ");
+      renderStars(rating);
+
+      resultPlaceholder.hidden = true;
+      resultOutput.hidden = false;
+      gaugeBar.style.strokeDashoffset = GAUGE_LENGTH;
+      // forca o navegador a registrar o estado inicial antes da animacao
+      void gaugeBar.getBoundingClientRect();
+      gaugeBar.style.strokeDashoffset = String(GAUGE_LENGTH * (1 - Math.min(Math.max(rating, 0), 10) / 10));
+      animateValue(rating);
+
+      if (window.matchMedia("(max-width: 860px)").matches) {
+        resultCard.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
+      }
+    }
+
+    /* ---------- history ---------- */
+    function loadHistory() {
+      try {
+        const stored = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+        return Array.isArray(stored) ? stored.slice(0, HISTORY_LIMIT) : [];
+      } catch (error) {
+        return [];
+      }
+    }
+
+    function saveHistory(items) {
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(items));
+      } catch (error) {
+        /* armazenamento indisponivel: o historico vale so para esta visita */
+      }
+    }
+
+    let history = loadHistory();
+
+    function renderHistory() {
+      historyList.replaceChildren();
+      historyEmpty.hidden = history.length > 0;
+      historyClear.hidden = history.length === 0;
+      history.forEach((item) => {
+        const row = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "history-item";
+
+        const meta = document.createElement("span");
+        meta.className = "history-meta";
+        meta.textContent = typeLabels[item.request.titleType] + " · " + item.request.startYear;
+        const detail = document.createElement("small");
+        detail.textContent = item.request.runtimeMinutes + " min · " + item.request.genres.map(genreLabel).join(", ");
+        meta.append(detail);
+
+        const score = document.createElement("span");
+        score.className = "history-score";
+        score.textContent = formatRating(item.rating);
+
+        button.append(meta, score);
+        button.addEventListener("click", () => {
+          fillForm(item.request);
+          form.requestSubmit();
+        });
+        row.append(button);
+        historyList.append(row);
+      });
+    }
+
+    function addToHistory(request, rating) {
+      history = [{ request, rating }, ...history].slice(0, HISTORY_LIMIT);
+      saveHistory(history);
+      renderHistory();
+    }
+
+    historyClear.addEventListener("click", () => {
+      history = [];
+      saveHistory(history);
+      renderHistory();
+    });
+
+    /* ---------- events ---------- */
+    bindRange(yearInput, yearRange);
+    bindRange(runtimeInput, runtimeRange);
 
     genreSearch.addEventListener("input", () => {
       const query = genreSearch.value.trim().toLocaleLowerCase("pt-BR");
@@ -560,7 +1098,7 @@
     });
 
     document.querySelectorAll("[data-example]").forEach((button) => {
-      button.addEventListener("click", () => fillExample(button.dataset.example));
+      button.addEventListener("click", () => fillForm(examples[button.dataset.example]));
     });
 
     form.addEventListener("reset", () => {
@@ -568,13 +1106,11 @@
         genreGrid.querySelectorAll('input[name="genres"]').forEach((checkbox) => {
           checkbox.checked = false;
         });
-        genreSearch.value = "";
-        genreGrid.querySelectorAll(".genre-option").forEach((label) => { label.hidden = false; });
+        resetGenreSearch();
         updateGenreControls();
+        syncRanges();
         clearMessage(formMessage);
-        clearMessage(resultMessage);
-        resultOutput.hidden = true;
-        resultPlaceholder.hidden = false;
+        resetResult();
       });
     });
 
@@ -591,8 +1127,8 @@
 
       const payload = {
         titleType: form.elements.titleType.value,
-        startYear: Number(form.elements.startYear.value),
-        runtimeMinutes: Number(form.elements.runtimeMinutes.value),
+        startYear: Number(yearInput.value),
+        runtimeMinutes: Number(runtimeInput.value),
         genres
       };
 
@@ -613,11 +1149,9 @@
           throw new Error(typeof detail === "string" ? detail : "Confira os valores preenchidos e tente novamente.");
         }
 
-        document.getElementById("result-value").textContent =
-          Number(data.estimatedRating).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        document.getElementById("result-scale").textContent = data.ratingScale || "Escala IMDb de 1 a 10";
-        resultPlaceholder.hidden = true;
-        resultOutput.hidden = false;
+        const rating = Number(data.estimatedRating);
+        showResult(rating, data.ratingScale, payload);
+        addToHistory(payload, rating);
         showMessage(resultMessage, "Previsão calculada com sucesso. É uma estimativa do modelo, não uma nota oficial.", "success");
       } catch (error) {
         showMessage(formMessage, error.message || "Não foi possível conectar à API. Verifique se o servidor está em execução.", "error");
@@ -627,6 +1161,9 @@
       }
     });
 
+    syncRanges();
+    renderChips([]);
+    renderHistory();
     Promise.all([loadGenres(), checkApiStatus()]).catch((error) => {
       genreCount.textContent = "Falha ao carregar";
       showMessage(formMessage, error.message, "error");
