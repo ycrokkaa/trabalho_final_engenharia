@@ -1,0 +1,61 @@
+# Previsao de nota IMDb
+
+Projeto da disciplina Engenharia de Sistemas Inteligentes (CK0444), da
+Universidade Federal do Ceara. O objetivo e estimar a nota IMDb de filmes e
+series a partir de caracteristicas conhecidas da producao.
+
+## Requisitos do trabalho
+
+O projeto sera desenvolvido em tres modulos:
+
+1. **Pipeline de dados:** extrair, limpar, tratar e carregar os dados, explicando
+   os criterios de selecao.
+2. **Pipeline de modelos:** experimentar metodos candidatos, avaliar os
+   resultados, treinar o modelo escolhido e salvar o artefato.
+3. **Modulo de servico:** disponibilizar o modelo por uma API e demonstrar seu
+   funcionamento.
+
+## Etapa atual: pipeline de dados
+
+Esta primeira funcionalidade baixa os arquivos publicos `title.basics` e
+`title.ratings` do IMDb, combina os titulos com suas notas e grava um CSV
+processado em `data/processed/imdb_titles.csv`.
+
+### Criterios de selecao
+
+- Inclui filmes, filmes para TV, series e miniseries.
+- Exige titulo, ano, duracao e pelo menos um genero, pois essas informacoes
+  serao usadas como caracteristicas iniciais do modelo.
+- Exclui titulos adultos.
+- Exige pelo menos 100 votos para reduzir notas baseadas em poucas avaliacoes.
+  Esse limite favorece titulos mais conhecidos e sera considerado uma limitacao
+  do conjunto.
+- A nota (`averageRating`) e o alvo da previsao; `numVotes` e mantido para
+  auditoria, mas nao deve ser usado como caracteristica do modelo, pois nao e
+  uma informacao disponivel para uma previsao antes do lancamento.
+- Orcamento nao faz parte do escopo atual.
+
+O IMDb atualiza os arquivos regularmente. O conjunto gerado depende da data do
+download. Consulte os termos de uso dos datasets do IMDb antes de redistribuir
+os dados.
+
+### Executar
+
+```powershell
+python -m pip install -r requirements.txt
+python scripts/preparar_dados_imdb.py
+```
+
+Os arquivos de origem ficam em `data/raw/` e o resultado em `data/processed/`;
+esses dados nao sao versionados no Git. Para baixar novamente os arquivos de
+origem:
+
+```powershell
+python scripts/preparar_dados_imdb.py --force-download
+```
+
+### Testes
+
+```powershell
+python -m unittest discover -s tests -v
+```

@@ -1,0 +1,107 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+import pandas as pd
+
+from scripts.preparar_dados_imdb import build_dataset, clean_chunk
+
+
+class CleanChunkTests(unittest.TestCase):
+    def test_keeps_eligible_titles_and_excludes_invalid_rows(self):
+        basics = pd.DataFrame(
+            [
+                ["tt1", "movie", "Film", "0", "2020", "100", "Drama"],
+                ["tt2", "tvSeries", "Series", "0", "2021", "45", "Comedy"],
+                ["tt3", "short", "Short", "0", "2020", "10", "Drama"],
+                ["tt4", "movie", "Adult", "1", "2020", "90", "Drama"],
+                ["tt5", "movie", "No genre", "0", "2020", "90", "\\N"],
+                ["tt6", "movie", "No runtime", "0", "2020", "\\N", "Drama"],
+            ],
+            columns=[
+                "tconst",
+                "titleType",
+                "primaryTitle",
+                "isAdult",
+                "startYear",
+                "runtimeMinutes",
+                "genres",
+            ],
+        )
+        ratings = pd.DataFrame(
+            [
+                ["tt1", 7.5, 120],
+                ["tt2", 8.0, 99],
+                ["tt3", 6.0, 500],
+                ["tt4", 5.0, 500],
+                ["tt5", 6.0, 500],
+                ["tt6", 6.0, 500],
+            ],
+            columns=["tconst", "averageRating", "numVotes"],
+        )
+
+        result = clean_chunk(basics, ratings, min_votes=100)
+
+        self.assertEqual(result["tconst"].tolist(), ["tt1"])
+        self.assertEqual(
+            result.columns.tolist(),
+            [
+                "tconst",
+                "titleType",
+                "primaryTitle",
+                "startYear",
+                "runtimeMinutes",
+                "genres",
+                "averageRating",
+                "numVotes",
+            ],
+        )
+
+    def test_build_dataset_reads_tsv_files_and_writes_processed_csv(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            raw_dir = root / "raw"
+            raw_dir.mkdir()
+            basics = pd.DataFrame(
+                [
+                    ["tt1", "movie", "Film", "0", "2020", "100", "Drama"],
+                    ["tt2", "short", "Short", "0", "2020", "10", "Drama"],
+                ],
+                columns=[
+                    "tconst",
+                    "titleType",
+                    "primaryTitle",
+                    "isAdult",
+                    "startYear",
+                    "runtimeMinutes",
+                    "genres",
+                ],
+            )
+            ratings = pd.DataFrame(
+                [["tt1", 7.5, 120], ["tt2", 6.0, 500]],
+                columns=["tconst", "averageRating", "numVotes"],
+            )
+            basics.to_csv(
+                raw_dir / "title.basics.tsv.gz",
+                sep="\t",
+                index=False,
+                compression="gzip",
+            )
+            ratings.to_csv(
+                raw_dir / "title.ratings.tsv.gz",
+                sep="\t",
+                index=False,
+                compression="gzip",
+            )
+            output_path = root / "processed" / "titles.csv"
+
+            rows_written = build_dataset(raw_dir, output_path, min_votes=100)
+
+            result = pd.read_csv(output_path)
+            self.assertEqual(rows_written, 1)
+            self.assertEqual(result["tconst"].tolist(), ["tt1"])
+            self.assertEqual(result["averageRating"].tolist(), [7.5])
+
+
+if __name__ == "__main__":
+    unittest.main()
