@@ -41,6 +41,17 @@ def criar_pipeline(regressor: RegressorMixin) -> Pipeline:
     )
 
 
+def criar_random_forest() -> RandomForestRegressor:
+    """Return the candidate configuration selected for final training."""
+    return RandomForestRegressor(
+        n_estimators=100,
+        max_depth=20,
+        min_samples_leaf=5,
+        n_jobs=-1,
+        random_state=RANDOM_STATE,
+    )
+
+
 def comparar_modelos(dados: pd.DataFrame) -> pd.DataFrame:
     """Train candidates on a fixed split and return held-out regression metrics."""
     required_columns = FEATURE_COLUMNS + [TARGET_COLUMN]
@@ -60,16 +71,7 @@ def comparar_modelos(dados: pd.DataFrame) -> pd.DataFrame:
     candidates = [
         ("Baseline (media)", DummyRegressor(strategy="mean")),
         ("Regressao Ridge", Ridge(alpha=1.0)),
-        (
-            "Random Forest",
-            RandomForestRegressor(
-                n_estimators=100,
-                max_depth=20,
-                min_samples_leaf=5,
-                n_jobs=-1,
-                random_state=RANDOM_STATE,
-            ),
-        ),
+        ("Random Forest", criar_random_forest()),
     ]
 
     results = []

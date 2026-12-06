@@ -96,3 +96,13 @@ desempenho em lancamentos futuros. A tabela completa esta em
 ```powershell
 python scripts/avaliar_modelos.py
 ```
+
+Apos comparar os candidatos, o modelo escolhido pode ser ajustado com todos os
+titulos e salvo com seu pre-processamento em `models/modelo_imdb.joblib`:
+
+```powershell
+python -m scripts.treinar_modelo_campeao
+```
+
+O arquivo `.joblib` e gerado localmente e ignorado pelo Git; execute novamente
+esse comando para recria-lo antes de iniciar o servico.
