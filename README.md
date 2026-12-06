@@ -26,6 +26,8 @@ processado em `data/processed/imdb_titles.csv`.
 - Inclui filmes, filmes para TV, series e miniseries.
 - Exige titulo, ano, duracao e pelo menos um genero, pois essas informacoes
   serao usadas como caracteristicas iniciais do modelo.
+- Mantem duracoes entre 1 e 600 minutos. O limite de 10 horas remove valores
+  extremos que distorceriam a escala da caracteristica de duracao.
 - Exclui titulos adultos.
 - Exige pelo menos 100 votos para reduzir notas baseadas em poucas avaliacoes.
   Esse limite favorece titulos mais conhecidos e sera considerado uma limitacao
@@ -62,11 +64,13 @@ Depois de gerar a base, execute:
 python scripts/analisar_dados_imdb.py
 ```
 
-Na execucao analisada em 06/12/2026, a base continha 192.047 titulos, sem
-valores ausentes ou IDs duplicados. A nota media foi 6,08 e a mediana 6,2.
-O percentil 95 da duracao foi 142 minutos, mas existem 100 registros acima de
-600 minutos, incluindo um valor extremo de 3.692.080 minutos. Esses casos serao
-avaliados como parte do tratamento de duracao antes do treinamento do modelo.
+Na execucao analisada em 06/12/2026, a base antes do filtro de duracao continha
+192.047 titulos, sem valores ausentes ou IDs duplicados. Foram identificados
+100 registros acima de 600 minutos, incluindo um valor extremo de 3.692.080
+minutos. O pipeline exclui esses registros da base de modelagem; a analise
+exploratoria executada depois da limpeza mostra os valores efetivamente usados.
+Apos a limpeza, a base tem 191.947 titulos, sem ausencias ou IDs duplicados; a
+mediana de duracao e 92 minutos, o percentil 95 e 142 e o maximo e 600.
 
 ### Testes
 

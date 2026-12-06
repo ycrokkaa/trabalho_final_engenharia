@@ -13,6 +13,7 @@ import pandas as pd
 
 DATASET_URL = "https://datasets.imdbws.com"
 TITLE_TYPES = {"movie", "tvMovie", "tvSeries", "tvMiniSeries"}
+MAX_RUNTIME_MINUTES = 600
 BASIC_COLUMNS = [
     "tconst",
     "titleType",
@@ -76,6 +77,7 @@ def clean_chunk(
     merged = merged.loc[
         merged["startYear"].notna()
         & merged["runtimeMinutes"].gt(0)
+        & merged["runtimeMinutes"].le(MAX_RUNTIME_MINUTES)
         & merged["numVotes"].ge(min_votes)
         & merged["averageRating"].between(0, 10)
     ]

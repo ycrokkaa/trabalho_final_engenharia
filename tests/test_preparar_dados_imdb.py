@@ -17,6 +17,8 @@ class CleanChunkTests(unittest.TestCase):
                 ["tt4", "movie", "Adult", "1", "2020", "90", "Drama"],
                 ["tt5", "movie", "No genre", "0", "2020", "90", "\\N"],
                 ["tt6", "movie", "No runtime", "0", "2020", "\\N", "Drama"],
+                ["tt7", "movie", "Implausible runtime", "0", "2020", "601", "Drama"],
+                ["tt8", "movie", "Ten-hour film", "0", "2020", "600", "Drama"],
             ],
             columns=[
                 "tconst",
@@ -36,13 +38,16 @@ class CleanChunkTests(unittest.TestCase):
                 ["tt4", 5.0, 500],
                 ["tt5", 6.0, 500],
                 ["tt6", 6.0, 500],
+                ["tt7", 7.0, 500],
+                ["tt8", 7.0, 500],
             ],
             columns=["tconst", "averageRating", "numVotes"],
         )
 
         result = clean_chunk(basics, ratings, min_votes=100)
 
-        self.assertEqual(result["tconst"].tolist(), ["tt1"])
+        self.assertEqual(result["tconst"].tolist(), ["tt1", "tt8"])
+        self.assertFalse(result["runtimeMinutes"].gt(600).any())
         self.assertEqual(
             result.columns.tolist(),
             [
