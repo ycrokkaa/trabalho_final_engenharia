@@ -9,11 +9,13 @@ from typing import Literal
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sklearn.pipeline import Pipeline
 
 
 MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "modelo_imdb.joblib"
+WEB_PAGE_PATH = Path(__file__).resolve().parents[1] / "static" / "index.html"
 
 
 class PredictionRequest(BaseModel):
@@ -76,6 +78,10 @@ def create_app(
         version="1.0.0",
         lifespan=lifespan,
     )
+
+    @application.get("/", include_in_schema=False)
+    def home() -> FileResponse:
+        return FileResponse(WEB_PAGE_PATH)
 
     @application.get("/health")
     def health() -> dict[str, str]:

@@ -42,6 +42,14 @@ class ApiIMDbTests(unittest.TestCase):
         self.assertIn("drama", genres)
         self.assertIn("comedy", genres)
 
+    def test_homepage_serves_the_portuguese_prediction_form(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response.headers["content-type"])
+        self.assertIn("Estime a nota de um título", response.text)
+        self.assertIn('fetch("/predict"', response.text)
+
     def test_predict_returns_a_rating_for_supported_input(self):
         response = self.client.post(
             "/predict",

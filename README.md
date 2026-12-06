@@ -115,9 +115,16 @@ Com o modelo treinado, inicie a API:
 python -m uvicorn scripts.api_imdb:app --reload
 ```
 
-Abra `http://127.0.0.1:8000/docs` para demonstrar e testar a API interativamente.
-O endpoint `GET /genres` lista generos reconhecidos pelo modelo. Envie uma
-previsao para `POST /predict`:
+Abra `http://127.0.0.1:8000/` para usar a interface visual em portugues. Ela
+permite preencher os dados, pesquisar e selecionar ate cinco generos, escolher
+exemplos para os quatro tipos de titulo e ver o resultado sem escrever JSON.
+Os generos sao carregados de `GET /genres`.
+
+A interface envia os dados ao endpoint `POST /predict`. Os campos aceitos sao
+tipo de titulo (`movie`, `tvMovie`, `tvSeries` ou `tvMiniSeries`), ano de 1888
+a 2100, duracao de 1 a 600 minutos e de 1 a 5 generos reconhecidos pelo modelo.
+Para testar a API diretamente ou consultar o esquema completo, abra
+`http://127.0.0.1:8000/docs`. Exemplo de requisicao:
 
 ```json
 {
@@ -129,4 +136,5 @@ previsao para `POST /predict`:
 ```
 
 `GET /health` verifica se o servico iniciou. A API valida tipo, ano, duracao e
-generos; se o modelo nao existir, informa o comando para treina-lo.
+generos; se o modelo nao existir, informa o comando para treina-lo. A nota
+retornada e uma estimativa experimental, nao uma nota oficial ou garantia.

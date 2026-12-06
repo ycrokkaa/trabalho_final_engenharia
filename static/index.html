@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Previsão de nota IMDb</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      color: #172033;
+      background: #f3f5f9;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --blue: #3157d5;
+      --blue-dark: #2444ae;
+      --muted: #647087;
+      --line: #e2e7f0;
+      --surface: #fff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body { margin: 0; min-width: 320px; }
+
+    button, input, select { font: inherit; }
+
+    button { cursor: pointer; }
+
+    .topbar {
+      color: #fff;
+      background: #111827;
+      border-bottom: 4px solid #f5c518;
+    }
+
+    .topbar-inner, main {
+      width: min(1120px, calc(100% - 36px));
+      margin: 0 auto;
+    }
+
+    .topbar-inner {
+      min-height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+
+    .brand-mark {
+      display: grid;
+      width: 42px;
+      height: 32px;
+      place-items: center;
+      border-radius: 6px;
+      background: #f5c518;
+      color: #111827;
+      font-size: 15px;
+      font-weight: 900;
+    }
+
+    .brand-name { font-size: 15px; font-weight: 750; }
+    .brand-caption { margin-top: 3px; color: #b7c0d0; font-size: 12px; }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #d3dae6;
+      font-size: 13px;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #f5c518;
+    }
+
+    .status.online .status-dot { background: #43d18b; }
+    .status.offline .status-dot { background: #ff6b6b; }
+
+    main { padding: 38px 0 52px; }
+
+    .intro { margin-bottom: 24px; }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    h1 { margin: 0; font-size: clamp(28px, 4vw, 38px); letter-spacing: -.04em; }
+
+    .intro p:last-child {
+      max-width: 710px;
+      margin: 10px 0 0;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(280px, .75fr);
+      align-items: start;
+      gap: 22px;
+    }
+
+    .card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: 0 8px 26px rgb(23 32 51 / 5%);
+    }
+
+    .card-heading {
+      padding: 21px 24px 17px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .card-heading h2 { margin: 0; font-size: 18px; }
+    .card-heading p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .form-content { padding: 22px 24px 24px; }
+
+    .field { margin-bottom: 20px; }
+
+    .field label, .field-title {
+      display: block;
+      margin-bottom: 7px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .help { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+
+    select, input[type="number"], input[type="search"] {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid #ccd4e1;
+      border-radius: 8px;
+      outline: none;
+      background: #fff;
+      color: #172033;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgb(49 87 213 / 13%);
+    }
+
+    .two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+    .genre-toolbar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .genre-count { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+    .genre-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      max-height: 218px;
+      margin-top: 11px;
+      padding: 10px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fafbfe;
+    }
+
+    .genre-option {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 34px;
+      padding: 6px 8px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: #354158;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .genre-option:hover { background: #eef2ff; }
+    .genre-option:has(input:checked) { border-color: #bfcaf8; background: #edf1ff; color: #233eaa; }
+    .genre-option input { accent-color: var(--blue); }
+    .genre-option.disabled { opacity: .48; cursor: not-allowed; }
+
+    .button-row { display: flex; align-items: center; gap: 10px; }
+
+    .primary-button, .secondary-button, .example-button {
+      min-height: 42px;
+      padding: 10px 15px;
+      border-radius: 8px;
+      font-weight: 700;
+    }
+
+    .primary-button {
+      border: 1px solid var(--blue);
+      background: var(--blue);
+      color: #fff;
+    }
+
+    .primary-button:hover:not(:disabled) { background: var(--blue-dark); }
+    .primary-button:disabled { cursor: wait; opacity: .65; }
+
+    .secondary-button, .example-button {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: #354158;
+    }
+
+    .secondary-button:hover, .example-button:hover { border-color: #aab8d2; background: #f8f9fc; }
+
+    .result-card { min-height: 255px; }
+
+    .result-content { padding: 22px 24px 24px; }
+
+    .result-placeholder {
+      display: grid;
+      min-height: 150px;
+      place-items: center;
+      color: var(--muted);
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .result-placeholder span { display: block; font-size: 30px; margin-bottom: 8px; }
+
+    .result-value {
+      margin: 8px 0 2px;
+      color: var(--blue);
+      font-size: 56px;
+      font-weight: 800;
+      letter-spacing: -.06em;
+    }
+
+    .result-scale { color: var(--muted); font-size: 13px; }
+
+    .message {
+      display: none;
+      margin-top: 16px;
+      padding: 12px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .message.visible { display: block; }
+    .message.error { border: 1px solid #f0c4c4; background: #fff3f2; color: #9d2929; }
+    .message.success { border: 1px solid #b8e3cc; background: #effbf4; color: #17613c; }
+
+    .examples { margin-top: 22px; }
+    .examples h3 { margin: 0 0 11px; font-size: 14px; }
+    .example-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .example-button { min-height: 38px; padding: 8px 9px; font-size: 12px; text-align: left; }
+
+    .info-card { margin-top: 16px; padding: 18px 20px; }
+    .info-card h2 { margin: 0 0 8px; font-size: 15px; }
+    .info-card p, .info-card li { color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .info-card p { margin: 0; }
+    .info-card ul { margin: 9px 0 0; padding-left: 18px; }
+
+    .footer-note {
+      margin: 20px 2px 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .footer-note a { color: var(--blue); font-weight: 700; }
+
+    @media (max-width: 760px) {
+      main { padding-top: 28px; }
+      .layout { grid-template-columns: 1fr; }
+      .genre-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 480px) {
+      .topbar-inner, main { width: min(100% - 24px, 1120px); }
+      .topbar-inner { min-height: 68px; }
+      .status { font-size: 11px; }
+      .card-heading, .form-content, .result-content { padding-left: 17px; padding-right: 17px; }
+      .two-columns { grid-template-columns: 1fr; gap: 0; }
+      .genre-toolbar { grid-template-columns: 1fr; gap: 7px; }
+      .genre-count { justify-self: end; }
+      .button-row { align-items: stretch; flex-direction: column; }
+      .example-list { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">IMDb</div>
+        <div>
+          <div class="brand-name">Previsão de nota</div>
+          <div class="brand-caption">Estimativa experimental com aprendizado de máquina</div>
+        </div>
+      </div>
+      <div id="api-status" class="status" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="api-status-text">Verificando API...</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <p class="eyebrow">Projeto de Engenharia de Sistemas Inteligentes</p>
+      <h1>Estime a nota de um título</h1>
+      <p>Informe o tipo, o ano, a duração e os gêneros. O modelo usa essas características para estimar uma nota na escala IMDb de 1 a 10.</p>
+    </section>
+
+    <div class="layout">
+      <section class="card" aria-labelledby="form-title">
+        <div class="card-heading">
+          <h2 id="form-title">Dados do filme ou série</h2>
+          <p>Preencha os campos abaixo ou escolha um exemplo para ver como funciona.</p>
+        </div>
+        <form id="prediction-form" class="form-content">
+          <div class="field">
+            <label for="titleType">Tipo de título</label>
+            <select id="titleType" name="titleType" required>
+              <option value="movie">Filme de cinema</option>
+              <option value="tvMovie">Filme para TV</option>
+              <option value="tvSeries">Série</option>
+              <option value="tvMiniSeries">Minissérie</option>
+            </select>
+            <p class="help">A API aceita filmes, filmes para TV, séries e minisséries.</p>
+          </div>
+
+          <div class="two-columns">
+            <div class="field">
+              <label for="startYear">Ano de lançamento</label>
+              <input id="startYear" name="startYear" type="number" min="1888" max="2100" step="1" value="2026" required>
+              <p class="help">Informe um ano inteiro entre 1888 e 2100.</p>
+            </div>
+            <div class="field">
+              <label for="runtimeMinutes">Duração em minutos</label>
+              <input id="runtimeMinutes" name="runtimeMinutes" type="number" min="1" max="600" step="1" value="110" required>
+              <p class="help">Informe um número inteiro entre 1 e 600.</p>
+            </div>
+          </div>
+
+          <fieldset class="field" style="border:0;padding:0;margin-left:0;margin-right:0">
+            <legend class="field-title">Gêneros</legend>
+            <div class="genre-toolbar">
+              <input id="genre-search" type="search" placeholder="Buscar gênero..." aria-label="Buscar gênero">
+              <span id="genre-count" class="genre-count">Carregando gêneros...</span>
+            </div>
+            <div id="genre-grid" class="genre-grid" aria-label="Selecione os gêneros"></div>
+            <p class="help">Escolha de 1 a 5 gêneros. A lista vem dos gêneros disponíveis no modelo.</p>
+          </fieldset>
+
+          <div class="button-row">
+            <button id="submit-button" class="primary-button" type="submit">Estimar nota</button>
+            <button id="clear-button" class="secondary-button" type="reset">Limpar campos</button>
+          </div>
+          <div id="form-message" class="message" role="alert" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <aside>
+        <section class="card result-card" aria-labelledby="result-title">
+          <div class="card-heading">
+            <h2 id="result-title">Resultado da estimativa</h2>
+            <p>A resposta da API aparecerá aqui.</p>
+          </div>
+          <div class="result-content">
+            <div id="result-placeholder" class="result-placeholder">
+              <div><span aria-hidden="true">◎</span>Preencha os dados e clique em<br><strong>Estimar nota</strong>.</div>
+            </div>
+            <div id="result-output" hidden>
+              <div id="result-value" class="result-value">—</div>
+              <div id="result-scale" class="result-scale">Escala IMDb de 1 a 10</div>
+            </div>
+            <div id="result-message" class="message" role="status" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section class="card info-card" aria-labelledby="examples-title">
+          <h2 id="examples-title">Exemplos prontos</h2>
+          <p>Clique em um exemplo para preencher o formulário. Você ainda pode editar os campos antes de enviar.</p>
+          <div class="example-list" style="margin-top:12px">
+            <button class="example-button" type="button" data-example="movie">Filme de cinema</button>
+            <button class="example-button" type="button" data-example="tvMovie">Filme para TV</button>
+            <button class="example-button" type="button" data-example="tvSeries">Série</button>
+            <button class="example-button" type="button" data-example="tvMiniSeries">Minissérie</button>
+          </div>
+        </section>
+
+        <section class="card info-card" aria-labelledby="limits-title">
+          <h2 id="limits-title">O que a previsão considera</h2>
+          <ul>
+            <li>Tipo: filme, filme para TV, série ou minissérie.</li>
+            <li>Ano: de 1888 a 2100.</li>
+            <li>Duração: de 1 a 600 minutos.</li>
+            <li>Gêneros: de 1 a 5, escolhidos entre os 27 disponíveis.</li>
+          </ul>
+          <p style="margin-top:10px">Esta versão não recebe orçamento, elenco, diretor ou sinopse. A nota é uma estimativa do modelo, não uma nota oficial nem garantia do resultado futuro.</p>
+        </section>
+      </aside>
+    </div>
+
+    <p class="footer-note">
+      A interface envia os dados ao endpoint <code>POST /predict</code>.
+      Para consultar a documentação técnica da API, abra <a href="/docs">a documentação interativa</a>.
+    </p>
+  </main>
+
+  <script>
+    const form = document.getElementById("prediction-form");
+    const genreGrid = document.getElementById("genre-grid");
+    const genreSearch = document.getElementById("genre-search");
+    const genreCount = document.getElementById("genre-count");
+    const submitButton = document.getElementById("submit-button");
+    const formMessage = document.getElementById("form-message");
+    const resultMessage = document.getElementById("result-message");
+    const resultOutput = document.getElementById("result-output");
+    const resultPlaceholder = document.getElementById("result-placeholder");
+    const genreNames = {
+      "action": "Ação",
+      "adventure": "Aventura",
+      "animation": "Animação",
+      "biography": "Biografia",
+      "comedy": "Comédia",
+      "crime": "Crime",
+      "documentary": "Documentário",
+      "drama": "Drama",
+      "family": "Família",
+      "fantasy": "Fantasia",
+      "film-noir": "Filme noir",
+      "game-show": "Programa de jogos",
+      "history": "História",
+      "horror": "Terror",
+      "music": "Música",
+      "musical": "Musical",
+      "mystery": "Mistério",
+      "news": "Notícias",
+      "reality-tv": "Reality show",
+      "romance": "Romance",
+      "sci-fi": "Ficção científica",
+      "short": "Curta-metragem",
+      "sport": "Esporte",
+      "talk-show": "Programa de entrevistas",
+      "thriller": "Suspense",
+      "war": "Guerra",
+      "western": "Faroeste"
+    };
+    const examples = {
+      "movie": { titleType: "movie", startYear: 2026, runtimeMinutes: 110, genres: ["drama", "comedy"] },
+      "tvMovie": { titleType: "tvMovie", startYear: 2025, runtimeMinutes: 95, genres: ["family"] },
+      "tvSeries": { titleType: "tvSeries", startYear: 2025, runtimeMinutes: 45, genres: ["crime", "drama"] },
+      "tvMiniSeries": { titleType: "tvMiniSeries", startYear: 2025, runtimeMinutes: 50, genres: ["mystery", "thriller"] }
+    };
+
+    function showMessage(element, text, kind) {
+      element.textContent = text;
+      element.className = "message visible " + kind;
+    }
+
+    function clearMessage(element) {
+      element.textContent = "";
+      element.className = "message";
+    }
+
+    function selectedGenres() {
+      return Array.from(genreGrid.querySelectorAll('input[name="genres"]:checked'))
+        .map((input) => input.value);
+    }
+
+    function updateGenreControls() {
+      const selected = selectedGenres().length;
+      genreCount.textContent = selected + " de 5 selecionados";
+      genreGrid.querySelectorAll(".genre-option").forEach((label) => {
+        const checkbox = label.querySelector("input");
+        const atLimit = selected >= 5 && !checkbox.checked;
+        checkbox.disabled = atLimit;
+        label.classList.toggle("disabled", atLimit);
+      });
+    }
+
+    function addGenreOption(genre) {
+      const label = document.createElement("label");
+      label.className = "genre-option";
+      label.dataset.search = (genre + " " + (genreNames[genre] || genre)).toLocaleLowerCase("pt-BR");
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.name = "genres";
+      checkbox.value = genre;
+      checkbox.addEventListener("change", updateGenreControls);
+
+      const text = document.createElement("span");
+      text.textContent = genreNames[genre] || genre;
+      label.append(checkbox, text);
+      genreGrid.append(label);
+    }
+
+    async function loadGenres() {
+      const response = await fetch("/genres");
+      if (!response.ok) {
+        throw new Error("Não foi possível carregar os gêneros disponíveis.");
+      }
+      const data = await response.json();
+      data.genres.forEach(addGenreOption);
+      updateGenreControls();
+    }
+
+    async function checkApiStatus() {
+      const status = document.getElementById("api-status");
+      const statusText = document.getElementById("api-status-text");
+      try {
+        const response = await fetch("/health");
+        if (!response.ok) throw new Error("API indisponível");
+        status.classList.add("online");
+        statusText.textContent = "API conectada";
+      } catch (error) {
+        status.classList.add("offline");
+        statusText.textContent = "API indisponível";
+      }
+    }
+
+    function fillExample(type) {
+      const example = examples[type];
+      form.elements.titleType.value = example.titleType;
+      form.elements.startYear.value = example.startYear;
+      form.elements.runtimeMinutes.value = example.runtimeMinutes;
+      genreGrid.querySelectorAll('input[name="genres"]').forEach((checkbox) => {
+        checkbox.checked = example.genres.includes(checkbox.value);
+      });
+      genreSearch.value = "";
+      genreGrid.querySelectorAll(".genre-option").forEach((label) => { label.hidden = false; });
+      updateGenreControls();
+      clearMessage(formMessage);
+      clearMessage(resultMessage);
+      resultOutput.hidden = true;
+      resultPlaceholder.hidden = false;
+    }
+
+    genreSearch.addEventListener("input", () => {
+      const query = genreSearch.value.trim().toLocaleLowerCase("pt-BR");
+      genreGrid.querySelectorAll(".genre-option").forEach((label) => {
+        label.hidden = !label.dataset.search.includes(query);
+      });
+    });
+
+    document.querySelectorAll("[data-example]").forEach((button) => {
+      button.addEventListener("click", () => fillExample(button.dataset.example));
+    });
+
+    form.addEventListener("reset", () => {
+      window.setTimeout(() => {
+        genreGrid.querySelectorAll('input[name="genres"]').forEach((checkbox) => {
+          checkbox.checked = false;
+        });
+        genreSearch.value = "";
+        genreGrid.querySelectorAll(".genre-option").forEach((label) => { label.hidden = false; });
+        updateGenreControls();
+        clearMessage(formMessage);
+        clearMessage(resultMessage);
+        resultOutput.hidden = true;
+        resultPlaceholder.hidden = false;
+      });
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearMessage(formMessage);
+      clearMessage(resultMessage);
+
+      const genres = selectedGenres();
+      if (genres.length < 1 || genres.length > 5) {
+        showMessage(formMessage, "Selecione de 1 a 5 gêneros antes de solicitar a previsão.", "error");
+        return;
+      }
+
+      const payload = {
+        titleType: form.elements.titleType.value,
+        startYear: Number(form.elements.startYear.value),
+        runtimeMinutes: Number(form.elements.runtimeMinutes.value),
+        genres
+      };
+
+      submitButton.disabled = true;
+      submitButton.textContent = "Calculando...";
+      try {
+        const response = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          if (data.detail && data.detail.unsupportedGenres) {
+            throw new Error("Gênero(s) não reconhecido(s): " + data.detail.unsupportedGenres.join(", ") + ". Escolha na lista disponível.");
+          }
+          const detail = data.detail;
+          throw new Error(typeof detail === "string" ? detail : "Confira os valores preenchidos e tente novamente.");
+        }
+
+        document.getElementById("result-value").textContent =
+          Number(data.estimatedRating).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        document.getElementById("result-scale").textContent = data.ratingScale || "Escala IMDb de 1 a 10";
+        resultPlaceholder.hidden = true;
+        resultOutput.hidden = false;
+        showMessage(resultMessage, "Previsão calculada com sucesso. É uma estimativa do modelo, não uma nota oficial.", "success");
+      } catch (error) {
+        showMessage(formMessage, error.message || "Não foi possível conectar à API. Verifique se o servidor está em execução.", "error");
+      } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = "Estimar nota";
+      }
+    });
+
+    Promise.all([loadGenres(), checkApiStatus()]).catch((error) => {
+      genreCount.textContent = "Falha ao carregar";
+      showMessage(formMessage, error.message, "error");
+    });
+  </script>
+</body>
+</html>
