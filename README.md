@@ -77,3 +77,22 @@ mediana de duracao e 92 minutos, o percentil 95 e 142 e o maximo e 600.
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+## Modulo de pipeline de modelos
+
+O experimento inicial compara um baseline que sempre prediz a media das notas,
+uma regressao Ridge e uma Random Forest. Os dados sao divididos em treino e
+teste (80%/20%, semente fixa). Generos sao codificados individualmente; tipo de
+titulo e variaveis numericas sao tratados no pipeline. `numVotes`, identificador
+e titulo nao sao usados como entradas. MAE e RMSE menores e R2 maior indicam
+melhores resultados.
+
+Na execucao da base baixada em 06/12/2026, a Random Forest foi a melhor entre os
+candidatos: MAE 0,7686, RMSE 1,0229 e R2 0,3773. Como o teste usa uma divisao
+aleatoria, esses resultados sao uma referencia inicial, nao uma garantia de
+desempenho em lancamentos futuros. A tabela completa esta em
+`reports/comparacao_modelos.csv`.
+
+```powershell
+python scripts/avaliar_modelos.py
+```
