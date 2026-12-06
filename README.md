@@ -54,6 +54,20 @@ origem:
 python scripts/preparar_dados_imdb.py --force-download
 ```
 
+### Analise exploratoria inicial
+
+Depois de gerar a base, execute:
+
+```powershell
+python scripts/analisar_dados_imdb.py
+```
+
+Na execucao analisada em 06/12/2026, a base continha 192.047 titulos, sem
+valores ausentes ou IDs duplicados. A nota media foi 6,08 e a mediana 6,2.
+O percentil 95 da duracao foi 142 minutos, mas existem 100 registros acima de
+600 minutos, incluindo um valor extremo de 3.692.080 minutos. Esses casos serao
+avaliados como parte do tratamento de duracao antes do treinamento do modelo.
+
 ### Testes
 
 ```powershell
