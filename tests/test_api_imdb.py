@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from scripts.api_imdb import create_app
 from scripts.avaliar_modelos import criar_pipeline, criar_random_forest
+from scripts.model_features import UNAVAILABLE_CATEGORY_TOKEN
 
 
 class ApiIMDbTests(unittest.TestCase):
@@ -140,6 +141,60 @@ class ApiIMDbTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 422)
+
+    def test_basic_profile_hides_unavailable_options_and_explanations(self):
+        data = pd.DataFrame(
+            [
+                {
+                    "startYear": 1980 + index,
+                    "runtimeMinutes": 80 + index,
+                    "genres": "Drama" if index % 2 else "Comedy",
+                    "titleType": "movie",
+                    "decade": (1980 + index) // 10 * 10,
+                    "genreCount": 1,
+                    "countries": UNAVAILABLE_CATEGORY_TOKEN,
+                    "languages": UNAVAILABLE_CATEGORY_TOKEN,
+                    "directors": "",
+                    "writers": "",
+                    "cast": "",
+                    "averageRating": 4.0 + index % 6,
+                }
+                for index in range(40)
+            ]
+        )
+        basic_model = criar_pipeline(criar_random_forest())
+        basic_model.fit(data.drop(columns=["averageRating"]), data["averageRating"])
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            people_path = Path(temporary_directory) / "imdb_people.csv"
+            pd.DataFrame(columns=["nconst", "primaryName"]).to_csv(
+                people_path, index=False
+            )
+            with TestClient(
+                create_app(
+                    model=basic_model,
+                    people_path=people_path,
+                    model_metadata={"featureProfile": "basico"},
+                )
+            ) as client:
+                options = client.get("/feature-options").json()
+                prediction = client.post(
+                    "/predict",
+                    json={
+                        "titleType": "movie",
+                        "startYear": 2026,
+                        "runtimeMinutes": 110,
+                        "genres": ["Drama"],
+                    },
+                )
+
+        self.assertEqual(options["countries"], [])
+        self.assertEqual(options["languages"], [])
+        self.assertEqual(prediction.status_code, 200)
+        explained_features = {
+            explanation["feature"] for explanation in prediction.json()["explanations"]
+        }
+        self.assertNotIn("países", explained_features)
+        self.assertNotIn("idiomas", explained_features)
 
     def test_startup_explains_how_to_create_a_missing_model(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

@@ -95,37 +95,61 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 ```
 
-### 4. Baixe e prepare os dados do IMDb
+### 4. Escolha entre o modo rápido e o completo
+
+Há dois caminhos. Para apenas testar o projeto primeiro, escolha **Rápido**.
+Para gerar os relatórios e usar mais informações, escolha **Completo**.
+
+| | Rápido | Completo |
+| --- | --- | --- |
+| Download inicial | Cerca de 240 MB comprimidos: títulos e notas | Cerca de 1,96 GB comprimidos: os arquivos básicos e os de elenco, equipe, países e idiomas |
+| Informações usadas | Tipo, ano, duração e gêneros | As informações do modo rápido, mais país/idioma e histórico de direção, roteiro e elenco |
+| Treino | Até 30 mil títulos e 25 árvores | Todos os títulos preparados e 100 árvores |
+| Tempo e precisão | Mais rápido, com possível perda de precisão e sem avaliação completa | Mais demorado e abrangente; permite comparar modelos e medir o desempenho |
+| Relatórios/gráficos | Não são gerados | Gerados pela avaliação |
+
+O tamanho dos arquivos pode mudar quando o IMDb atualiza seus datasets. O modo
+completo levou cerca de **33 minutos para treinar** nesta máquina, além do tempo
+de download, preparação e avaliação. O modo rápido usa menos arquivos e uma
+amostra menor para reduzir a espera; o tempo real depende do computador.
+
+**Recomendado para começar: modo Rápido.** No terminal, execute:
 
 ```powershell
-python -m scripts.preparar_dados_imdb
+python -m scripts.preparar_dados_imdb --perfil rapido
+python -m scripts.treinar_modelo_campeao --rapido
 ```
 
-É necessário ter internet e espaço livre em disco. Os quatro datasets extras
-somam cerca de **1,73 GB comprimidos**, além dos arquivos básicos de títulos e
-notas; depois de extraídos, ocupam mais espaço.
-O comando pode levar bastante tempo e mostra o progresso no terminal. Não feche
-a janela. Se for executado novamente, os arquivos já baixados são reutilizados.
+O primeiro comando baixa e prepara apenas os arquivos de títulos e notas. O
+segundo treina o modelo com até 30 mil títulos. Você pode pular a comparação de
+modelos e os gráficos nesse caminho.
 
-### 5. Compare os modelos e gere os gráficos
+**Para usar o modo Completo**, execute estes comandos, nesta ordem:
 
 ```powershell
+python -m scripts.preparar_dados_imdb --perfil completo
 python -m scripts.avaliar_modelos
-```
-
-Esse passo testa os candidatos, salva as métricas e cria os gráficos em
-`reports`. Ele também pode levar alguns minutos.
-
-### 6. Treine o modelo usado pela API
-
-```powershell
 python -m scripts.treinar_modelo_campeao
 ```
 
-O treinamento completo pode demorar bastante. Nesta máquina, levou cerca de
-**33 minutos**. Espere a mensagem de conclusão antes de seguir.
+O primeiro comando baixa também os arquivos extras. O segundo compara os
+modelos e gera os gráficos; o terceiro treina o modelo completo. Os arquivos já
+baixados são reutilizados quando você muda do modo rápido para o completo.
 
-### 7. Inicie o site e a API
+> **Já tem os dados e o modelo?** Se os arquivos de dados e
+> `models/modelo_imdb.joblib` já existem para o modo que você escolheu, pule os
+> comandos de preparação/treino (e avaliação, se escolheu o completo) e inicie
+> diretamente o passo 5.
+>
+> Os dados e o modelo são criados localmente e não vêm no ZIP do GitHub. Por isso,
+> uma instalação nova precisa executar os comandos do modo escolhido.
+
+Se quiser mudar de Rápido para Completo mais tarde, execute os três comandos do
+modo completo acima e reinicie o servidor da API. Os dois modos usam o mesmo
+caminho para salvar o modelo; o modelo completo substitui o rápido quando você
+o treina.
+
+### 5. Inicie o site e a API
 
 ```powershell
 python -m uvicorn scripts.api_imdb:app --host 127.0.0.1 --port 8081
@@ -147,22 +171,18 @@ abaixo e clique em **Execute**:
   "startYear": 2026,
   "runtimeMinutes": 110,
   "genres": ["drama"],
-  "countries": ["us"],
-  "languages": ["en"],
+  "countries": [],
+  "languages": [],
   "directors": [],
   "writers": [],
   "cast": []
 }
 ```
 
-Para encerrar o servidor, volte ao terminal e pressione **Ctrl+C**.
-
-> **Já tem os dados e o modelo?** Se `data/processed/imdb_people.csv`,
-> `models/modelo_imdb.joblib` e `models/modelo_imdb.metadata.json` já existem,
-> pule os passos 4, 5 e 6 e inicie diretamente no passo 7.
->
-> Os dados e o modelo são criados localmente e não vêm no ZIP do GitHub. Por isso,
-> uma instalação nova precisa executar os passos de preparação e treinamento.
+No modo rápido, mantenha países, idiomas e profissionais como listas vazias,
+pois esses dados não foram baixados. No modo completo, você pode preencher
+opções que a API disponibilizar. Para encerrar o servidor, volte ao terminal e
+pressione **Ctrl+C**.
 
 ### Se algo der errado
 
@@ -172,8 +192,8 @@ Para encerrar o servidor, volte ao terminal e pressione **Ctrl+C**.
 - **`WinError 10013` ao iniciar o servidor:** tente trocar a porta para `8765` no
   comando e abra o endereço correspondente, por exemplo
   <http://127.0.0.1:8765/>.
-- **Erro dizendo que o modelo ou o cadastro de pessoas não existe:** execute os
-  passos 4 e 6, nesta ordem, e tente iniciar o servidor novamente.
+- **Erro dizendo que o modelo ou os dados não existem:** execute os comandos de
+ preparação e treino do modo escolhido e tente iniciar a API novamente.
 
 ## Estrutura do projeto
 
@@ -201,10 +221,11 @@ Para encerrar o servidor, volte ao terminal e pressione **Ctrl+C**.
 
 ## 1. Pipeline de dados
 
-Baixa e combina os arquivos públicos `title.basics`, `title.ratings`,
-`title.crew`, `title.principals`, `title.akas` e `name.basics`. O resultado
-enriquecido fica em `data/processed/imdb_titles.csv`; um cadastro reduzido dos
-profissionais usados pelo modelo fica em `data/processed/imdb_people.csv`.
+No modo completo, baixa e combina os arquivos públicos `title.basics`,
+`title.ratings`, `title.crew`, `title.principals`, `title.akas` e `name.basics`.
+No modo rápido, baixa apenas `title.basics` e `title.ratings`. O resultado fica
+em `data/processed/imdb_titles.csv`; no modo rápido, o cadastro de profissionais
+em `data/processed/imdb_people.csv` fica vazio.
 Os quatro arquivos adicionais somam cerca de **1,73 GB comprimidos** no momento
 da consulta. A primeira execução precisa de internet, espaço em disco e tempo
 para baixar e processar esses arquivos. O processamento de títulos é feito em
@@ -214,7 +235,12 @@ blocos, e os arquivos de saída são substituídos atomicamente.
 python -m scripts.preparar_dados_imdb                    # usa os arquivos já baixados
 python -m scripts.preparar_dados_imdb --force-download   # baixa novamente
 python -m scripts.preparar_dados_imdb --min-votes 500    # muda o corte de votos
+python -m scripts.preparar_dados_imdb --perfil rapido    # prepara só títulos e notas
 ```
+
+O perfil padrão é `completo`. Se preparar os dados no modo rápido e depois
+quiser usar o completo, execute `python -m scripts.preparar_dados_imdb --perfil
+completo`; os dois arquivos básicos baixados antes serão reutilizados.
 
 ### Critérios de seleção
 
@@ -289,6 +315,9 @@ dentro do conjunto de treino de cada fold/holdout. Assim, nem a nota do próprio
 título nem as notas do mesmo ano entram nesses valores. `numVotes`, identificador
 e título não são características.
 
+Essa avaliação pertence ao caminho completo. No modo rápido, o modelo é treinado
+diretamente, sem validação cruzada, busca de parâmetros ou gráficos.
+
 ```bash
 python -m scripts.avaliar_modelos
 ```
@@ -336,6 +365,19 @@ python -m scripts.treinar_modelo_campeao
 
 O arquivo `.joblib` é ignorado pelo Git; execute o comando novamente para
 recriá-lo antes de iniciar o serviço.
+
+Para treinar mais rápido, use:
+
+```bash
+python -m scripts.treinar_modelo_campeao --rapido
+```
+
+Esse modo seleciona uma amostra determinística de até **30.000 títulos** e usa
+**25 árvores**. Ele registra `validationMetrics: null`, pois não executa a
+avaliação completa. O modo completo continua sendo o padrão: usa todos os
+títulos disponíveis e 100 árvores. Se os dados foram preparados no modo rápido,
+o treino rápido é necessário; para treinar o completo, prepare os dados com
+`--perfil completo`, execute a avaliação e treine sem `--rapido`.
 
 ## 3. Módulo de serviço
 

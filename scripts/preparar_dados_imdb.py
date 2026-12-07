@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from scripts.model_features import UNAVAILABLE_CATEGORY_TOKEN
+
 
 DATASET_URL = "https://datasets.imdbws.com"
 TITLE_TYPES = {"movie", "tvMovie", "tvSeries", "tvMiniSeries"}
@@ -144,6 +146,41 @@ def build_dataset(raw_dir: Path, output_path: Path, min_votes: int) -> int:
         if temporary_path.exists():
             temporary_path.unlink()
     print(f"\nBase salva em {output_path} ({rows_written:,} titulos)")
+    return rows_written
+
+
+def prepare_quick_dataset(raw_dir: Path, output_path: Path, min_votes: int) -> int:
+    """Prepare a basic-only dataset without downloading the enrichment files."""
+    rows_written = build_dataset(raw_dir, output_path, min_votes)
+    data = pd.read_csv(output_path)
+    data["decade"] = (data["startYear"] // 10 * 10).astype("int16")
+    data["genreCount"] = data["genres"].str.split(",").str.len().astype("int8")
+    data["countries"] = UNAVAILABLE_CATEGORY_TOKEN
+    data["languages"] = UNAVAILABLE_CATEGORY_TOKEN
+    data["directors"] = ""
+    data["writers"] = ""
+    data["cast"] = ""
+    data = data[OUTPUT_COLUMNS + ENRICHED_COLUMNS]
+
+    temporary_path = output_path.with_suffix(output_path.suffix + ".tmp")
+    people_path = output_path.parent / "imdb_people.csv"
+    people_temporary_path = people_path.with_suffix(people_path.suffix + ".tmp")
+    try:
+        data.to_csv(temporary_path, index=False)
+        pd.DataFrame(columns=["nconst", "primaryName"]).to_csv(
+            people_temporary_path, index=False
+        )
+        os.replace(temporary_path, output_path)
+        os.replace(people_temporary_path, people_path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
+        if people_temporary_path.exists():
+            people_temporary_path.unlink()
+    print(
+        "Perfil rapido: sem datasets de elenco, equipe, paises e idiomas. "
+        f"Cadastro de pessoas vazio em {people_path}"
+    )
     return rows_written
 
 
@@ -322,19 +359,28 @@ def main() -> None:
         action="store_true",
         help="Baixa novamente os TSVs mesmo que ja existam",
     )
+    parser.add_argument(
+        "--perfil",
+        choices=("completo", "rapido"),
+        default="completo",
+        help="Perfil completo (mais dados) ou rapido (apenas titulos e notas)",
+    )
     args = parser.parse_args()
     if args.min_votes < 1:
         parser.error("--min-votes deve ser maior que zero")
 
-    for filename in (
-        "title.basics.tsv.gz",
-        "title.ratings.tsv.gz",
-        *ENRICHMENT_FILES,
-    ):
+    filenames = ["title.basics.tsv.gz", "title.ratings.tsv.gz"]
+    if args.perfil == "completo":
+        filenames.extend(ENRICHMENT_FILES)
+    for filename in filenames:
         download_dataset(filename, args.raw_dir / filename, args.force_download)
-    build_dataset(args.raw_dir, args.output, args.min_votes)
-    enriched_rows = enrich_dataset(args.raw_dir, args.output)
-    print(f"Caracteristicas IMDb enriquecidas: {enriched_rows:,} titulos")
+    if args.perfil == "rapido":
+        rows = prepare_quick_dataset(args.raw_dir, args.output, args.min_votes)
+        print(f"Base rapida salva em {args.output} ({rows:,} titulos)")
+    else:
+        build_dataset(args.raw_dir, args.output, args.min_votes)
+        enriched_rows = enrich_dataset(args.raw_dir, args.output)
+        print(f"Caracteristicas IMDb enriquecidas: {enriched_rows:,} titulos")
 
 
 if __name__ == "__main__":

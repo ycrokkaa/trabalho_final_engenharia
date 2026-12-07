@@ -11,6 +11,7 @@ from sklearn.utils.validation import check_is_fitted
 
 
 OPTIONAL_TEXT_FEATURES = ("countries", "languages", "directors", "writers", "cast")
+UNAVAILABLE_CATEGORY_TOKEN = "__unavailable__"
 
 
 def normalize_optional_features(data: pd.DataFrame) -> pd.DataFrame:

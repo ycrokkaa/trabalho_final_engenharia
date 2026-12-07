@@ -16,6 +16,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sklearn.pipeline import Pipeline
 
+from scripts.model_features import UNAVAILABLE_CATEGORY_TOKEN
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = PROJECT_ROOT / "models" / "modelo_imdb.joblib"
@@ -105,7 +107,7 @@ def _supported_categories(model: Pipeline, transformer_name: str) -> set[str]:
     vectorizer = model.named_steps["preprocessamento"].named_transformers_[
         transformer_name
     ]
-    return set(vectorizer.get_feature_names_out())
+    return set(vectorizer.get_feature_names_out()) - {UNAVAILABLE_CATEGORY_TOKEN}
 
 
 def _feature_frame(payload: PredictionRequest) -> pd.DataFrame:
@@ -322,9 +324,19 @@ def create_app(
             )
 
         features = _feature_frame(payload)
+        basic_profile = state.model_metadata.get("featureProfile") == "basico"
+        if basic_profile:
+            features["countries"] = UNAVAILABLE_CATEGORY_TOKEN
+            features["languages"] = UNAVAILABLE_CATEGORY_TOKEN
         rating = float(state.model.predict(features)[0])
         lower, upper = _tree_interval(state.model, features)
         explanations = _explain_prediction(state.model, features)
+        if basic_profile:
+            explanations = [
+                explanation
+                for explanation in explanations
+                if explanation["feature"] not in {"países", "idiomas"}
+            ]
         return PredictionResponse(
             estimatedRating=round(float(np.clip(rating, 1, 10)), 2),
             lowerBound=round(lower, 2),

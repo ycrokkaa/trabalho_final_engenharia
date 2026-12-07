@@ -712,12 +712,12 @@
                 <div id="languages-selected" class="chip-row" aria-label="Idiomas selecionados"></div>
               </div>
             </div>
-            <p class="help">As opções vêm dos arquivos públicos de títulos alternativos do IMDb.</p>
+            <p id="category-help" class="help">As opções vêm dos arquivos públicos de títulos alternativos do IMDb.</p>
           </fieldset>
 
           <fieldset class="field">
             <legend class="field-title">Profissionais (opcional)</legend>
-            <p class="help">Busque pelo nome e selecione uma sugestão. O histórico considera somente títulos de anos anteriores.</p>
+            <p id="people-help" class="help">Busque pelo nome e selecione uma sugestão. O histórico considera somente títulos de anos anteriores.</p>
             <div class="person-fields">
               <div class="person-field">
                 <label for="directors-search">Direção</label>
@@ -854,6 +854,8 @@
     const runtimeRange = document.getElementById("runtimeRange");
     const selectedCategories = { countries: [], languages: [] };
     const selectedPeople = { directors: [], writers: [], cast: [] };
+    const availableCategories = { countries: new Set(), languages: new Set() };
+    let peopleAvailable = true;
     const personSearchTimers = {};
 
     const GAUGE_LENGTH = 326.73;
@@ -1102,6 +1104,8 @@
       const response = await fetch("/feature-options");
       if (!response.ok) throw new Error("Não foi possível carregar países e idiomas.");
       const options = await response.json();
+      availableCategories.countries = new Set(options.countries);
+      availableCategories.languages = new Set(options.languages);
       [
         { select: countrySelect, values: options.countries, group: "countries" },
         { select: languageSelect, values: options.languages, group: "languages" }
@@ -1109,7 +1113,7 @@
           select.replaceChildren();
           const placeholder = document.createElement("option");
           placeholder.value = "";
-          placeholder.textContent = "Selecione...";
+          placeholder.textContent = values.length ? "Selecione..." : "Indisponível neste perfil";
           select.append(placeholder);
           values.forEach((value) => {
             const option = document.createElement("option");
@@ -1117,7 +1121,14 @@
             option.textContent = categoryLabel(group, value);
             select.append(option);
           });
+          select.disabled = values.length === 0;
+          document.querySelector('[data-add-category="' + group + '"]').disabled =
+            values.length === 0;
       });
+      if (options.countries.length === 0 && options.languages.length === 0) {
+        document.getElementById("category-help").textContent =
+          "Países e idiomas não estão disponíveis no modo rápido. Use o modo completo para incluir esses dados.";
+      }
     }
 
     function renderPeopleChips(role) {
@@ -1217,7 +1228,21 @@
       document.getElementById("model-info-summary").textContent =
         metadata.modelName + " · versão " + metadata.modelVersion +
         " · treinado em " + trainedAt +
-        " · " + Number(metadata.trainingRows).toLocaleString("pt-BR") + " títulos";
+        " · " + Number(metadata.trainingRows).toLocaleString("pt-BR") + " títulos" +
+        (metadata.trainingMode === "rapido" ? " · modo rápido" : "");
+      if (metadata.featureProfile === "basico") {
+        peopleAvailable = false;
+        document.getElementById("people-help").textContent =
+          "Busca de profissionais indisponível no modo rápido. Use o modo completo para incluir direção, roteiro e elenco.";
+        ["directors", "writers", "cast"].forEach((role) => {
+          selectedPeople[role] = [];
+          renderPeopleChips(role);
+        });
+        document.querySelectorAll(".person-field input").forEach((input) => {
+          input.disabled = true;
+          input.placeholder = "Disponível no modo completo";
+        });
+      }
       const metricList = document.getElementById("model-metrics");
       metricList.replaceChildren();
       const temporal = (metadata.validationMetrics || []).filter(
@@ -1234,7 +1259,9 @@
       });
       if (temporal.length === 0) {
         const item = document.createElement("li");
-        item.textContent = "Métricas temporais ainda não registradas.";
+        item.textContent = metadata.trainingMode === "rapido"
+          ? "O modo rápido não executa a avaliação completa."
+          : "Métricas temporais ainda não registradas.";
         metricList.append(item);
       }
     }
@@ -1261,10 +1288,17 @@
         checkbox.checked = values.genres.includes(checkbox.value);
       });
       ["countries", "languages"].forEach((group) => {
-        selectedCategories[group] = (values[group] || []).slice(0, 5);
+        selectedCategories[group] = (values[group] || [])
+          .filter((value) => availableCategories[group].has(value))
+          .slice(0, 5);
         renderCategoryChips(group);
       });
       ["directors", "writers", "cast"].forEach((role) => {
+        if (!peopleAvailable) {
+          selectedPeople[role] = [];
+          renderPeopleChips(role);
+          return;
+        }
         const saved = peopleLabels[role] || [];
         selectedPeople[role] = (values[role] || []).slice(0, 10).map((id, index) =>
           saved[index] || { id, name: id }

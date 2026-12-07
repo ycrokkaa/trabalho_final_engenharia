@@ -1,6 +1,8 @@
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -8,7 +10,10 @@ from scripts.preparar_dados_imdb import (
     build_dataset,
     clean_chunk,
     enrich_dataset,
+    main as preparar_main,
+    prepare_quick_dataset,
 )
+from scripts.model_features import UNAVAILABLE_CATEGORY_TOKEN
 
 
 class CleanChunkTests(unittest.TestCase):
@@ -188,6 +193,85 @@ class CleanChunkTests(unittest.TestCase):
             self.assertEqual(result.loc[0, "writers"], "nm2")
             self.assertEqual(result.loc[0, "cast"], "nm3,nm4")
             self.assertEqual(set(people["nconst"]), {"nm1", "nm2", "nm3", "nm4"})
+
+    def test_quick_profile_needs_only_basics_and_ratings(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            raw_dir = root / "raw"
+            raw_dir.mkdir()
+            pd.DataFrame(
+                [["tt1", "movie", "Film", "0", "2020", "100", "Drama"]],
+                columns=[
+                    "tconst",
+                    "titleType",
+                    "primaryTitle",
+                    "isAdult",
+                    "startYear",
+                    "runtimeMinutes",
+                    "genres",
+                ],
+            ).to_csv(
+                raw_dir / "title.basics.tsv.gz",
+                sep="\t",
+                index=False,
+                compression="gzip",
+            )
+            pd.DataFrame(
+                [["tt1", 7.5, 120]],
+                columns=["tconst", "averageRating", "numVotes"],
+            ).to_csv(
+                raw_dir / "title.ratings.tsv.gz",
+                sep="\t",
+                index=False,
+                compression="gzip",
+            )
+            output_path = root / "processed" / "titles.csv"
+
+            rows_written = prepare_quick_dataset(raw_dir, output_path, min_votes=100)
+
+            result = pd.read_csv(output_path)
+            people = pd.read_csv(output_path.parent / "imdb_people.csv")
+            self.assertEqual(rows_written, 1)
+            self.assertEqual(result.loc[0, "countries"], UNAVAILABLE_CATEGORY_TOKEN)
+            self.assertEqual(result.loc[0, "languages"], UNAVAILABLE_CATEGORY_TOKEN)
+            self.assertTrue(
+                result.loc[0, ["directors", "writers", "cast"]].isna().all()
+            )
+            self.assertEqual(people.columns.tolist(), ["nconst", "primaryName"])
+            self.assertTrue(people.empty)
+
+    def test_quick_cli_downloads_only_basic_title_and_rating_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            raw_dir = root / "raw"
+            output_path = root / "processed" / "titles.csv"
+            with (
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "preparar_dados_imdb",
+                        "--raw-dir",
+                        str(raw_dir),
+                        "--output",
+                        str(output_path),
+                        "--perfil",
+                        "rapido",
+                    ],
+                ),
+                patch("scripts.preparar_dados_imdb.download_dataset") as download,
+                patch(
+                    "scripts.preparar_dados_imdb.prepare_quick_dataset",
+                    return_value=1,
+                ),
+            ):
+                preparar_main()
+
+        downloaded_files = {call.args[0] for call in download.call_args_list}
+        self.assertEqual(
+            downloaded_files,
+            {"title.basics.tsv.gz", "title.ratings.tsv.gz"},
+        )
 
 
 if __name__ == "__main__":
