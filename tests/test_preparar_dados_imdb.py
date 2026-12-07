@@ -4,7 +4,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from scripts.preparar_dados_imdb import build_dataset, clean_chunk
+from scripts.preparar_dados_imdb import (
+    build_dataset,
+    clean_chunk,
+    enrich_dataset,
+)
 
 
 class CleanChunkTests(unittest.TestCase):
@@ -106,6 +110,84 @@ class CleanChunkTests(unittest.TestCase):
             self.assertEqual(rows_written, 1)
             self.assertEqual(result["tconst"].tolist(), ["tt1"])
             self.assertEqual(result["averageRating"].tolist(), [7.5])
+
+    def test_enrichment_adds_pre_release_features_and_person_names(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            raw_dir = root / "raw"
+            raw_dir.mkdir()
+            processed_path = root / "processed" / "titles.csv"
+            processed_path.parent.mkdir()
+            pd.DataFrame(
+                [
+                    ["tt1", "movie", "Film", 2020, 100, "Drama,Comedy", 7.5, 120],
+                ],
+                columns=[
+                    "tconst",
+                    "titleType",
+                    "primaryTitle",
+                    "startYear",
+                    "runtimeMinutes",
+                    "genres",
+                    "averageRating",
+                    "numVotes",
+                ],
+            ).to_csv(processed_path, index=False)
+            pd.DataFrame(
+                [["tt1", "nm1", "nm2"]],
+                columns=["tconst", "directors", "writers"],
+            ).to_csv(
+                raw_dir / "title.crew.tsv.gz",
+                sep="\t",
+                index=False,
+                compression="gzip",
+            )
+            pd.DataFrame(
+                [["tt1", "nm3", "actor", 1], ["tt1", "nm4", "actress", 2]],
+                columns=["tconst", "nconst", "category", "ordering"],
+            ).to_csv(
+                raw_dir / "title.principals.tsv.gz",
+                sep="\t",
+                index=False,
+                compression="gzip",
+            )
+            pd.DataFrame(
+                [["tt1", "US", "en", "1"], ["tt1", "FR", "fr", "0"]],
+                columns=["titleId", "region", "language", "isOriginalTitle"],
+            ).to_csv(
+                raw_dir / "title.akas.tsv.gz",
+                sep="\t",
+                index=False,
+                compression="gzip",
+            )
+            pd.DataFrame(
+                [
+                    ["nm1", "Director One"],
+                    ["nm2", "Writer Two"],
+                    ["nm3", "Actor Three"],
+                    ["nm4", "Actor Four"],
+                ],
+                columns=["nconst", "primaryName"],
+            ).to_csv(
+                raw_dir / "name.basics.tsv.gz",
+                sep="\t",
+                index=False,
+                compression="gzip",
+            )
+
+            enriched_rows = enrich_dataset(raw_dir, processed_path)
+
+            result = pd.read_csv(processed_path)
+            people = pd.read_csv(processed_path.parent / "imdb_people.csv")
+            self.assertEqual(enriched_rows, 1)
+            self.assertEqual(result.loc[0, "decade"], 2020)
+            self.assertEqual(result.loc[0, "genreCount"], 2)
+            self.assertEqual(result.loc[0, "countries"], "us")
+            self.assertEqual(result.loc[0, "languages"], "en")
+            self.assertEqual(result.loc[0, "directors"], "nm1")
+            self.assertEqual(result.loc[0, "writers"], "nm2")
+            self.assertEqual(result.loc[0, "cast"], "nm3,nm4")
+            self.assertEqual(set(people["nconst"]), {"nm1", "nm2", "nm3", "nm4"})
 
 
 if __name__ == "__main__":

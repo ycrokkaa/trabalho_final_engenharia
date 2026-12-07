@@ -6,6 +6,7 @@ import argparse
 import os
 import shutil
 import urllib.request
+from collections import defaultdict
 from pathlib import Path
 
 import pandas as pd
@@ -32,6 +33,21 @@ OUTPUT_COLUMNS = [
     "genres",
     "averageRating",
     "numVotes",
+]
+ENRICHMENT_FILES = (
+    "title.crew.tsv.gz",
+    "title.principals.tsv.gz",
+    "title.akas.tsv.gz",
+    "name.basics.tsv.gz",
+)
+ENRICHED_COLUMNS = [
+    "decade",
+    "genreCount",
+    "countries",
+    "languages",
+    "directors",
+    "writers",
+    "cast",
 ]
 
 
@@ -131,6 +147,159 @@ def build_dataset(raw_dir: Path, output_path: Path, min_votes: int) -> int:
     return rows_written
 
 
+def _read_people_features(raw_dir: Path, title_ids: set[str]) -> tuple[dict, dict, dict]:
+    directors_by_title: dict[str, set[str]] = defaultdict(set)
+    writers_by_title: dict[str, set[str]] = defaultdict(set)
+    cast_by_title: dict[str, set[str]] = defaultdict(set)
+
+    crew_path = raw_dir / "title.crew.tsv.gz"
+    for chunk in pd.read_csv(
+        crew_path,
+        sep="\t",
+        usecols=["tconst", "directors", "writers"],
+        dtype="string",
+        chunksize=250_000,
+    ):
+        selected = chunk.loc[chunk["tconst"].isin(title_ids)]
+        for title_id, directors, writers in selected.itertuples(index=False, name=None):
+            if pd.notna(directors) and directors != "\\N":
+                directors_by_title[title_id].update(directors.split(","))
+            if pd.notna(writers) and writers != "\\N":
+                writers_by_title[title_id].update(writers.split(","))
+
+    principals_path = raw_dir / "title.principals.tsv.gz"
+    for chunk in pd.read_csv(
+        principals_path,
+        sep="\t",
+        usecols=["tconst", "nconst", "category", "ordering"],
+        dtype="string",
+        chunksize=500_000,
+    ):
+        ordering = pd.to_numeric(chunk["ordering"], errors="coerce")
+        selected = chunk.loc[
+            chunk["tconst"].isin(title_ids)
+            & chunk["category"].isin(["actor", "actress"])
+            & ordering.le(10)
+        ].sort_values(["tconst", "ordering"])
+        for title_id, person_id in selected[["tconst", "nconst"]].itertuples(
+            index=False, name=None
+        ):
+            if pd.notna(person_id) and person_id != "\\N":
+                cast_by_title[title_id].add(person_id)
+
+    return directors_by_title, writers_by_title, cast_by_title
+
+
+def _read_alias_features(
+    raw_dir: Path, title_ids: set[str]
+) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    countries_by_title: dict[str, set[str]] = defaultdict(set)
+    languages_by_title: dict[str, set[str]] = defaultdict(set)
+    aliases_path = raw_dir / "title.akas.tsv.gz"
+    for chunk in pd.read_csv(
+        aliases_path,
+        sep="\t",
+        usecols=["titleId", "region", "language", "isOriginalTitle"],
+        dtype="string",
+        chunksize=500_000,
+    ):
+        selected = chunk.loc[
+            chunk["titleId"].isin(title_ids) & chunk["isOriginalTitle"].eq("1")
+        ]
+        for title_id, region, language in selected[
+            ["titleId", "region", "language"]
+        ].itertuples(index=False, name=None):
+            if pd.notna(region) and region != "\\N":
+                countries_by_title[title_id].add(region.lower())
+            if pd.notna(language) and language != "\\N":
+                languages_by_title[title_id].add(language.lower())
+    return countries_by_title, languages_by_title
+
+
+def _write_relevant_people(
+    raw_dir: Path, output_path: Path, person_ids: set[str]
+) -> None:
+    people_path = raw_dir / "name.basics.tsv.gz"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = output_path.with_suffix(output_path.suffix + ".tmp")
+    remaining_ids = set(person_ids)
+    rows: list[pd.DataFrame] = []
+    try:
+        for chunk in pd.read_csv(
+            people_path,
+            sep="\t",
+            usecols=["nconst", "primaryName"],
+            dtype="string",
+            chunksize=500_000,
+        ):
+            selected = chunk.loc[chunk["nconst"].isin(remaining_ids)]
+            if not selected.empty:
+                rows.append(selected)
+                remaining_ids.difference_update(selected["nconst"])
+            if not remaining_ids:
+                break
+        people = (
+            pd.concat(rows, ignore_index=True)
+            if rows
+            else pd.DataFrame(columns=["nconst", "primaryName"])
+        )
+        people.to_csv(temporary_path, index=False)
+        os.replace(temporary_path, output_path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
+
+
+def enrich_dataset(raw_dir: Path, output_path: Path) -> int:
+    """Add pre-release title features and IMDb person names to the processed data."""
+    data = pd.read_csv(output_path, dtype={"tconst": "string"})
+    title_ids = set(data["tconst"].dropna())
+
+    directors, writers, cast = _read_people_features(raw_dir, title_ids)
+    countries, languages = _read_alias_features(raw_dir, title_ids)
+
+    def joined_values(values: dict[str, set[str]], title_id: str) -> str:
+        return ",".join(sorted(values.get(title_id, set())))
+
+    data["decade"] = (data["startYear"] // 10 * 10).astype("int16")
+    data["genreCount"] = data["genres"].str.split(",").str.len().astype("int8")
+    data["countries"] = data["tconst"].map(
+        lambda title_id: joined_values(countries, title_id)
+    )
+    data["languages"] = data["tconst"].map(
+        lambda title_id: joined_values(languages, title_id)
+    )
+    data["directors"] = data["tconst"].map(
+        lambda title_id: joined_values(directors, title_id)
+    )
+    data["writers"] = data["tconst"].map(
+        lambda title_id: joined_values(writers, title_id)
+    )
+    data["cast"] = data["tconst"].map(lambda title_id: joined_values(cast, title_id))
+    data = data[OUTPUT_COLUMNS + ENRICHED_COLUMNS]
+
+    temporary_path = output_path.with_suffix(output_path.suffix + ".tmp")
+    try:
+        data.to_csv(temporary_path, index=False)
+        os.replace(temporary_path, output_path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
+
+    relevant_people = set()
+    for column in ("directors", "writers", "cast"):
+        relevant_people.update(
+            person_id
+            for value in data[column]
+            for person_id in value.split(",")
+            if person_id
+        )
+    _write_relevant_people(
+        raw_dir, output_path.parent / "imdb_people.csv", relevant_people
+    )
+    return len(data)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -157,9 +326,15 @@ def main() -> None:
     if args.min_votes < 1:
         parser.error("--min-votes deve ser maior que zero")
 
-    for filename in ("title.basics.tsv.gz", "title.ratings.tsv.gz"):
+    for filename in (
+        "title.basics.tsv.gz",
+        "title.ratings.tsv.gz",
+        *ENRICHMENT_FILES,
+    ):
         download_dataset(filename, args.raw_dir / filename, args.force_download)
     build_dataset(args.raw_dir, args.output, args.min_votes)
+    enriched_rows = enrich_dataset(args.raw_dir, args.output)
+    print(f"Caracteristicas IMDb enriquecidas: {enriched_rows:,} titulos")
 
 
 if __name__ == "__main__":

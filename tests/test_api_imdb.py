@@ -19,28 +19,64 @@ class ApiIMDbTests(unittest.TestCase):
                     "runtimeMinutes": 80 + index,
                     "genres": "Drama,Comedy" if index % 2 else "Action",
                     "titleType": "movie" if index % 3 else "tvSeries",
+                    "decade": (1980 + index) // 10 * 10,
+                    "genreCount": 2 if index % 2 else 1,
+                    "countries": "us" if index % 2 else "gb",
+                    "languages": "en",
+                    "directors": f"nm{index % 5:07d}",
+                    "writers": f"nm{index % 7:07d}",
+                    "cast": f"nm{index % 11:07d}",
                     "averageRating": 4.0 + index % 6,
                 }
                 for index in range(40)
             ]
         )
         cls.model = criar_pipeline(criar_random_forest())
-        cls.model.fit(
-            data[["startYear", "runtimeMinutes", "genres", "titleType"]],
-            data["averageRating"],
+        cls.model.fit(data.drop(columns=["averageRating"]), data["averageRating"])
+        cls.temporary_directory = tempfile.TemporaryDirectory()
+        cls.people_path = Path(cls.temporary_directory.name) / "imdb_people.csv"
+        pd.DataFrame(
+            [
+                ["nm0000000", "Test Director"],
+                ["nm0000001", "Test Writer"],
+                ["nm0000002", "Test Actor"],
+            ],
+            columns=["nconst", "primaryName"],
+        ).to_csv(cls.people_path, index=False)
+        cls.client = TestClient(
+            create_app(
+                model=cls.model,
+                people_path=cls.people_path,
+                model_metadata={
+                    "modelVersion": "test",
+                    "modelName": "Test Random Forest",
+                    "trainedAt": "2026-12-06T00:00:00+00:00",
+                    "trainingRows": 40,
+                    "validationMetrics": [],
+                },
+            )
         )
-        cls.client = TestClient(create_app(model=cls.model))
         cls.client.__enter__()
 
     @classmethod
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
+        cls.temporary_directory.cleanup()
 
     def test_health_and_genre_endpoints(self):
         self.assertEqual(self.client.get("/health").json(), {"status": "ok"})
         genres = self.client.get("/genres").json()["genres"]
         self.assertIn("drama", genres)
         self.assertIn("comedy", genres)
+        self.assertIn("us", self.client.get("/feature-options").json()["countries"])
+
+    def test_model_info_and_people_search(self):
+        info = self.client.get("/model-info")
+        people = self.client.get("/people", params={"q": "Test"})
+
+        self.assertEqual(info.status_code, 200)
+        self.assertEqual(info.json()["modelVersion"], "test")
+        self.assertEqual(people.json()["people"][0]["name"], "Test Actor")
 
     def test_homepage_serves_the_portuguese_prediction_form(self):
         response = self.client.get("/")
@@ -49,6 +85,8 @@ class ApiIMDbTests(unittest.TestCase):
         self.assertIn("text/html", response.headers["content-type"])
         self.assertIn("Estime a nota de um título", response.text)
         self.assertIn('fetch("/predict"', response.text)
+        self.assertIn('fetch("/model-info")', response.text)
+        self.assertIn('id="result-interval"', response.text)
 
     def test_predict_returns_a_rating_for_supported_input(self):
         response = self.client.post(
@@ -58,11 +96,18 @@ class ApiIMDbTests(unittest.TestCase):
                 "startYear": 2026,
                 "runtimeMinutes": 110,
                 "genres": ["Drama", "Comedy", "Drama"],
+                "countries": ["US"],
+                "languages": ["EN"],
+                "directors": ["nm0000000"],
+                "writers": ["nm0000001"],
+                "cast": ["nm0000002"],
             },
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("estimatedRating", response.json())
+        self.assertLessEqual(response.json()["lowerBound"], response.json()["upperBound"])
+        self.assertTrue(response.json()["explanations"])
         self.assertGreaterEqual(response.json()["estimatedRating"], 1.0)
         self.assertLessEqual(response.json()["estimatedRating"], 10.0)
 
@@ -81,6 +126,20 @@ class ApiIMDbTests(unittest.TestCase):
 
         self.assertEqual(unknown_genre_response.status_code, 422)
         self.assertEqual(invalid_runtime_response.status_code, 422)
+
+    def test_predict_rejects_person_id_not_in_lookup(self):
+        response = self.client.post(
+            "/predict",
+            json={
+                "titleType": "movie",
+                "startYear": 2026,
+                "runtimeMinutes": 110,
+                "genres": ["Drama"],
+                "directors": ["nm-unknown"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 422)
 
     def test_startup_explains_how_to_create_a_missing_model(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

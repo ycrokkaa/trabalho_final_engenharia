@@ -375,6 +375,40 @@
     .genre-option.disabled { opacity: .4; cursor: not-allowed; }
     .genre-option[hidden] { display: none; }
 
+    .category-input { display: flex; gap: 7px; }
+    .category-input select { min-width: 0; flex: 1; }
+    .category-input button { min-height: 46px; padding: 8px 11px; }
+    .person-fields { display: grid; gap: 15px; }
+    .person-field { position: relative; }
+    .person-field > label { display: block; margin-bottom: 7px; color: #cfd6e4; font-size: 13px; font-weight: 700; }
+
+    .suggestions {
+      position: absolute;
+      top: calc(100% - 32px);
+      right: 0;
+      left: 0;
+      z-index: 4;
+      display: grid;
+      max-height: 220px;
+      overflow: auto;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: var(--surface-2);
+      box-shadow: var(--shadow);
+    }
+
+    .suggestion-button {
+      padding: 10px 12px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+    }
+
+    .suggestion-button:hover, .suggestion-button:focus-visible { background: var(--surface-3); }
+    .suggestion-button small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+
     /* buttons */
     .button-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
 
@@ -501,6 +535,15 @@
     .stars .on { color: var(--gold); }
 
     .summary { margin: 16px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; text-align: center; }
+    .explanation-panel { margin-top: 20px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+    .explanation-panel h3 { margin: 0; font-size: 13px; }
+    .explanation-panel p { margin: 5px 0 9px; color: var(--faint); font-size: 11px; line-height: 1.5; }
+    .explanation-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+    .explanation-list li { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; }
+    .explanation-effect.up { color: var(--good); }
+    .explanation-effect.down { color: var(--bad); }
+    .model-metrics { margin-bottom: 0; }
+    .model-metrics li { font-variant-numeric: tabular-nums; }
 
     /* side cards */
     .info-card { padding: 20px 22px; }
@@ -649,6 +692,54 @@
             <p class="help">Escolha de 1 a 5 gêneros. A lista vem dos gêneros disponíveis no modelo.</p>
           </fieldset>
 
+          <fieldset class="field">
+            <legend class="field-title">Países e idiomas (opcional)</legend>
+            <div class="two-columns">
+              <div>
+                <label for="country-option">País de produção</label>
+                <div class="category-input">
+                  <select id="country-option" aria-label="País de produção"></select>
+                  <button class="secondary-button" type="button" data-add-category="countries">Adicionar</button>
+                </div>
+                <div id="countries-selected" class="chip-row" aria-label="Países selecionados"></div>
+              </div>
+              <div>
+                <label for="language-option">Idioma</label>
+                <div class="category-input">
+                  <select id="language-option" aria-label="Idioma"></select>
+                  <button class="secondary-button" type="button" data-add-category="languages">Adicionar</button>
+                </div>
+                <div id="languages-selected" class="chip-row" aria-label="Idiomas selecionados"></div>
+              </div>
+            </div>
+            <p class="help">As opções vêm dos arquivos públicos de títulos alternativos do IMDb.</p>
+          </fieldset>
+
+          <fieldset class="field">
+            <legend class="field-title">Profissionais (opcional)</legend>
+            <p class="help">Busque pelo nome e selecione uma sugestão. O histórico considera somente títulos de anos anteriores.</p>
+            <div class="person-fields">
+              <div class="person-field">
+                <label for="directors-search">Direção</label>
+                <input id="directors-search" type="search" autocomplete="off" placeholder="Buscar diretor(a)...">
+                <div id="directors-suggestions" class="suggestions" role="listbox"></div>
+                <div id="directors-selected" class="chip-row" aria-label="Direção selecionada"></div>
+              </div>
+              <div class="person-field">
+                <label for="writers-search">Roteiro</label>
+                <input id="writers-search" type="search" autocomplete="off" placeholder="Buscar roteirista...">
+                <div id="writers-suggestions" class="suggestions" role="listbox"></div>
+                <div id="writers-selected" class="chip-row" aria-label="Roteiristas selecionados"></div>
+              </div>
+              <div class="person-field">
+                <label for="cast-search">Elenco</label>
+                <input id="cast-search" type="search" autocomplete="off" placeholder="Buscar ator ou atriz...">
+                <div id="cast-suggestions" class="suggestions" role="listbox"></div>
+                <div id="cast-selected" class="chip-row" aria-label="Elenco selecionado"></div>
+              </div>
+            </div>
+          </fieldset>
+
           <div class="button-row">
             <button id="submit-button" class="primary-button" type="submit">Estimar nota</button>
             <button id="clear-button" class="secondary-button" type="reset">Limpar campos</button>
@@ -676,11 +767,18 @@
                 <div class="gauge-center">
                   <div id="result-value" class="result-value">—</div>
                   <div id="result-scale" class="result-scale">Escala IMDb de 1 a 10</div>
+                  <div id="result-interval" class="result-scale">Faixa aproximada: —</div>
                 </div>
               </div>
               <div id="tier" class="tier"><span class="tier-dot" aria-hidden="true"></span><span id="tier-label">—</span></div>
               <div id="stars" class="stars" aria-hidden="true"></div>
               <p id="summary" class="summary"></p>
+              <p id="uncertainty-note" class="summary"></p>
+              <div class="explanation-panel">
+                <h3>O que mais alterou esta estimativa</h3>
+                <p>Comparação local com valores de referência; não representa causa e efeito.</p>
+                <ul id="explanations-list" class="explanation-list"></ul>
+              </div>
             </div>
             <div id="result-message" class="message" role="status" aria-live="polite"></div>
           </div>
@@ -706,6 +804,12 @@
           <ul id="history-list" class="history-list"></ul>
         </section>
 
+        <section class="card info-card" aria-labelledby="model-info-title">
+          <h2 id="model-info-title">Sobre o modelo</h2>
+          <p id="model-info-summary">Carregando informações do treinamento...</p>
+          <ul id="model-metrics" class="model-metrics"></ul>
+        </section>
+
         <section class="card info-card" aria-labelledby="limits-title">
           <h2 id="limits-title">O que a previsão considera</h2>
           <ul>
@@ -713,8 +817,9 @@
             <li>Ano: de 1888 a 2100.</li>
             <li>Duração: de 1 a 600 minutos.</li>
             <li>Gêneros: de 1 a 5, entre os <span id="genre-total">disponíveis</span> reconhecidos pelo modelo.</li>
+            <li>Direção, roteiro, elenco, país e idioma são opcionais.</li>
           </ul>
-          <p style="margin-top:10px">Esta versão não recebe orçamento, elenco, diretor ou sinopse. A nota é uma estimativa do modelo, não uma nota oficial nem garantia do resultado futuro.</p>
+          <p style="margin-top:10px">A nota é uma estimativa experimental, não uma nota oficial nem garantia. Temporadas e episódios não são usados porque só ficam completos após o lançamento.</p>
         </section>
       </aside>
     </div>
@@ -741,10 +846,15 @@
     const historyList = document.getElementById("history-list");
     const historyEmpty = document.getElementById("history-empty");
     const historyClear = document.getElementById("history-clear");
+    const countrySelect = document.getElementById("country-option");
+    const languageSelect = document.getElementById("language-option");
     const yearInput = form.elements.startYear;
     const runtimeInput = form.elements.runtimeMinutes;
     const yearRange = document.getElementById("startYearRange");
     const runtimeRange = document.getElementById("runtimeRange");
+    const selectedCategories = { countries: [], languages: [] };
+    const selectedPeople = { directors: [], writers: [], cast: [] };
+    const personSearchTimers = {};
 
     const GAUGE_LENGTH = 326.73;
     const HISTORY_KEY = "imdb-previsoes";
@@ -786,11 +896,23 @@
       "war": "Guerra",
       "western": "Faroeste"
     };
+    const categoryNames = {
+      countries: new Intl.DisplayNames(["pt-BR"], { type: "region" }),
+      languages: new Intl.DisplayNames(["pt-BR"], { type: "language" })
+    };
+    const specialCategoryNames = {
+      countries: {
+        suhh: "União Soviética (histórica)",
+        xwg: "Alemanha Ocidental (histórica)",
+        xww: "Mundial"
+      },
+      languages: { qbn: "Idioma não identificado" }
+    };
     const examples = {
-      "movie": { titleType: "movie", startYear: 2026, runtimeMinutes: 110, genres: ["drama", "comedy"] },
-      "tvMovie": { titleType: "tvMovie", startYear: 2025, runtimeMinutes: 95, genres: ["family"] },
-      "tvSeries": { titleType: "tvSeries", startYear: 2025, runtimeMinutes: 45, genres: ["crime", "drama"] },
-      "tvMiniSeries": { titleType: "tvMiniSeries", startYear: 2025, runtimeMinutes: 50, genres: ["mystery", "thriller"] }
+      "movie": { titleType: "movie", startYear: 2026, runtimeMinutes: 110, genres: ["drama", "comedy"], countries: ["us"], languages: ["en"] },
+      "tvMovie": { titleType: "tvMovie", startYear: 2025, runtimeMinutes: 95, genres: ["family"], countries: ["us"], languages: ["en"] },
+      "tvSeries": { titleType: "tvSeries", startYear: 2025, runtimeMinutes: 45, genres: ["crime", "drama"], countries: ["us"], languages: ["en"] },
+      "tvMiniSeries": { titleType: "tvMiniSeries", startYear: 2025, runtimeMinutes: 50, genres: ["mystery", "thriller"], countries: ["gb"], languages: ["en"] }
     };
     // Faixas descrevem apenas o valor numerico da estimativa.
     const tiers = [
@@ -802,6 +924,23 @@
 
     function genreLabel(genre) {
       return genreNames[genre] || genre;
+    }
+
+    function categoryLabel(group, code) {
+      const specialName = specialCategoryNames[group][code];
+      if (specialName) return specialName;
+
+      try {
+        const displayCode = group === "countries" ? code.toUpperCase() : code;
+        const name = categoryNames[group].of(displayCode);
+        if (name && name.toLocaleLowerCase("pt-BR") !== code.toLocaleLowerCase("pt-BR")) {
+          return name.charAt(0).toLocaleUpperCase("pt-BR") + name.slice(1);
+        }
+      } catch {
+        return group === "countries" ? "Outra região" : "Outro idioma";
+      }
+
+      return group === "countries" ? "Outra região" : "Outro idioma";
     }
 
     function formatRating(value) {
@@ -926,6 +1065,137 @@
       genreGrid.querySelectorAll(".genre-option").forEach((label) => { label.hidden = false; });
     }
 
+    function renderCategoryChips(group) {
+      const container = document.getElementById(group + "-selected");
+      container.replaceChildren();
+      selectedCategories[group].forEach((value) => {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        const label = categoryLabel(group, value);
+        chip.append(document.createTextNode(label));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", "Remover " + label);
+        remove.addEventListener("click", () => {
+          selectedCategories[group] = selectedCategories[group].filter((item) => item !== value);
+          renderCategoryChips(group);
+        });
+        chip.append(remove);
+        container.append(chip);
+      });
+    }
+
+    function addCategory(group) {
+      const select = group === "countries" ? countrySelect : languageSelect;
+      const value = select.value;
+      if (!value || selectedCategories[group].includes(value)) return;
+      if (selectedCategories[group].length >= 5) {
+        showMessage(formMessage, "Selecione no máximo cinco opções para cada lista.", "error");
+        return;
+      }
+      selectedCategories[group].push(value);
+      renderCategoryChips(group);
+    }
+
+    async function loadFeatureOptions() {
+      const response = await fetch("/feature-options");
+      if (!response.ok) throw new Error("Não foi possível carregar países e idiomas.");
+      const options = await response.json();
+      [
+        { select: countrySelect, values: options.countries, group: "countries" },
+        { select: languageSelect, values: options.languages, group: "languages" }
+      ].forEach(({ select, values, group }) => {
+          select.replaceChildren();
+          const placeholder = document.createElement("option");
+          placeholder.value = "";
+          placeholder.textContent = "Selecione...";
+          select.append(placeholder);
+          values.forEach((value) => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = categoryLabel(group, value);
+            select.append(option);
+          });
+      });
+    }
+
+    function renderPeopleChips(role) {
+      const container = document.getElementById(role + "-selected");
+      container.replaceChildren();
+      selectedPeople[role].forEach((person) => {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.append(document.createTextNode(person.name));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", "Remover " + person.name);
+        remove.addEventListener("click", () => {
+          selectedPeople[role] = selectedPeople[role].filter(
+            (selected) => selected.id !== person.id
+          );
+          renderPeopleChips(role);
+        });
+        chip.append(remove);
+        container.append(chip);
+      });
+    }
+
+    async function searchPeople(role, query) {
+      const suggestions = document.getElementById(role + "-suggestions");
+      suggestions.replaceChildren();
+      if (query.trim().length < 2) return;
+      try {
+        const response = await fetch("/people?q=" + encodeURIComponent(query.trim()));
+        if (!response.ok) throw new Error("Busca de pessoas indisponível.");
+        const data = await response.json();
+        data.people.forEach((person) => {
+          if (selectedPeople[role].some((selected) => selected.id === person.id)) return;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "suggestion-button";
+          button.setAttribute("role", "option");
+          button.textContent = person.name;
+          const identifier = document.createElement("small");
+          identifier.textContent = person.id;
+          button.append(identifier);
+          button.addEventListener("click", () => {
+            if (selectedPeople[role].length >= 10) {
+              showMessage(formMessage, "Selecione no máximo dez pessoas por categoria.", "error");
+              return;
+            }
+            selectedPeople[role].push(person);
+            renderPeopleChips(role);
+            document.getElementById(role + "-search").value = "";
+            suggestions.replaceChildren();
+            clearMessage(formMessage);
+          });
+          suggestions.append(button);
+        });
+      } catch (error) {
+        showMessage(formMessage, error.message, "error");
+      }
+    }
+
+    function bindPeopleSearch(role) {
+      const input = document.getElementById(role + "-search");
+      input.addEventListener("input", () => {
+        window.clearTimeout(personSearchTimers[role]);
+        const query = input.value;
+        personSearchTimers[role] = window.setTimeout(
+          () => searchPeople(role, query),
+          250
+        );
+      });
+      input.addEventListener("blur", () => {
+        window.setTimeout(
+          () => document.getElementById(role + "-suggestions").replaceChildren(),
+          180
+        );
+      });
+    }
+
     async function loadGenres() {
       const response = await fetch("/genres");
       if (!response.ok) {
@@ -935,6 +1205,38 @@
       data.genres.forEach(addGenreOption);
       document.getElementById("genre-total").textContent = String(data.genres.length);
       updateGenreControls();
+    }
+
+    async function loadModelInfo() {
+      const response = await fetch("/model-info");
+      if (!response.ok) throw new Error("Informações do modelo indisponíveis.");
+      const metadata = await response.json();
+      const trainedAt = metadata.trainedAt
+        ? new Date(metadata.trainedAt).toLocaleString("pt-BR")
+        : "data não informada";
+      document.getElementById("model-info-summary").textContent =
+        metadata.modelName + " · versão " + metadata.modelVersion +
+        " · treinado em " + trainedAt +
+        " · " + Number(metadata.trainingRows).toLocaleString("pt-BR") + " títulos";
+      const metricList = document.getElementById("model-metrics");
+      metricList.replaceChildren();
+      const temporal = (metadata.validationMetrics || []).filter(
+        (metric) => metric.avaliacao === "holdout_temporal"
+      );
+      temporal.sort((left, right) => left.mae - right.mae);
+      temporal.slice(0, 3).forEach((metric) => {
+        const item = document.createElement("li");
+        item.textContent = metric.modelo + ": MAE " +
+          Number(metric.mae).toLocaleString("pt-BR", { maximumFractionDigits: 3 }) +
+          " · RMSE " +
+          Number(metric.rmse).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+        metricList.append(item);
+      });
+      if (temporal.length === 0) {
+        const item = document.createElement("li");
+        item.textContent = "Métricas temporais ainda não registradas.";
+        metricList.append(item);
+      }
     }
 
     async function checkApiStatus() {
@@ -951,12 +1253,25 @@
       }
     }
 
-    function fillForm(values) {
+    function fillForm(values, peopleLabels = {}) {
       form.elements.titleType.value = values.titleType;
       yearInput.value = values.startYear;
       runtimeInput.value = values.runtimeMinutes;
       genreGrid.querySelectorAll('input[name="genres"]').forEach((checkbox) => {
         checkbox.checked = values.genres.includes(checkbox.value);
+      });
+      ["countries", "languages"].forEach((group) => {
+        selectedCategories[group] = (values[group] || []).slice(0, 5);
+        renderCategoryChips(group);
+      });
+      ["directors", "writers", "cast"].forEach((role) => {
+        const saved = peopleLabels[role] || [];
+        selectedPeople[role] = (values[role] || []).slice(0, 10).map((id, index) =>
+          saved[index] || { id, name: id }
+        );
+        renderPeopleChips(role);
+        document.getElementById(role + "-search").value = "";
+        document.getElementById(role + "-suggestions").replaceChildren();
       });
       resetGenreSearch();
       updateGenreControls();
@@ -999,15 +1314,35 @@
       requestAnimationFrame(step);
     }
 
-    function showResult(rating, scale, request) {
+    function showResult(rating, lower, upper, scale, request, explanations, uncertaintyMethod) {
       const tier = tierFor(rating);
       gaugeBar.style.setProperty("--tier", tier.color);
       document.getElementById("tier").style.setProperty("--tier-color", tier.color);
       document.getElementById("tier-label").textContent = tier.label + " da escala";
       document.getElementById("result-scale").textContent = scale || "Escala IMDb de 1 a 10";
+      document.getElementById("result-interval").textContent =
+        "Faixa aproximada: " + formatRating(lower) + "–" + formatRating(upper);
       document.getElementById("summary").textContent =
         typeLabels[request.titleType] + " · " + request.startYear + " · " + request.runtimeMinutes + " min · " +
         request.genres.map(genreLabel).join(", ");
+      document.getElementById("uncertainty-note").textContent =
+        uncertaintyMethod || "A faixa representa a dispersão das árvores e não é um intervalo calibrado.";
+      const explanationList = document.getElementById("explanations-list");
+      explanationList.replaceChildren();
+      explanations.forEach((explanation) => {
+        const item = document.createElement("li");
+        const label = document.createElement("span");
+        label.textContent = explanation.feature;
+        const effect = document.createElement("strong");
+        effect.className = "explanation-effect " +
+          (explanation.direction === "aumenta" ? "up" : explanation.direction === "reduz" ? "down" : "");
+        const sign = explanation.estimatedEffect > 0 ? "+" : "";
+        effect.textContent = sign + formatRating(explanation.estimatedEffect) +
+          " · " + explanation.direction;
+        effect.title = explanation.reference;
+        item.append(label, effect);
+        explanationList.append(item);
+      });
       renderStars(rating);
 
       resultPlaceholder.hidden = true;
@@ -1057,7 +1392,12 @@
         meta.className = "history-meta";
         meta.textContent = typeLabels[item.request.titleType] + " · " + item.request.startYear;
         const detail = document.createElement("small");
-        detail.textContent = item.request.runtimeMinutes + " min · " + item.request.genres.map(genreLabel).join(", ");
+        detail.textContent = item.request.runtimeMinutes + " min · " +
+          item.request.genres.map(genreLabel).join(", ") +
+          ((item.request.countries || []).length
+            ? " · " + item.request.countries
+              .map((code) => categoryLabel("countries", code)).join(", ")
+            : "");
         meta.append(detail);
 
         const score = document.createElement("span");
@@ -1066,7 +1406,7 @@
 
         button.append(meta, score);
         button.addEventListener("click", () => {
-          fillForm(item.request);
+          fillForm(item.request, item.people || {});
           form.requestSubmit();
         });
         row.append(button);
@@ -1075,7 +1415,11 @@
     }
 
     function addToHistory(request, rating) {
-      history = [{ request, rating }, ...history].slice(0, HISTORY_LIMIT);
+      const people = {};
+      ["directors", "writers", "cast"].forEach((role) => {
+        people[role] = selectedPeople[role].map((person) => ({ ...person }));
+      });
+      history = [{ request, rating, people }, ...history].slice(0, HISTORY_LIMIT);
       saveHistory(history);
       renderHistory();
     }
@@ -1101,10 +1445,26 @@
       button.addEventListener("click", () => fillForm(examples[button.dataset.example]));
     });
 
+    document.querySelectorAll("[data-add-category]").forEach((button) => {
+      button.addEventListener("click", () => addCategory(button.dataset.addCategory));
+    });
+
+    ["directors", "writers", "cast"].forEach(bindPeopleSearch);
+
     form.addEventListener("reset", () => {
       window.setTimeout(() => {
         genreGrid.querySelectorAll('input[name="genres"]').forEach((checkbox) => {
           checkbox.checked = false;
+        });
+        ["countries", "languages"].forEach((group) => {
+          selectedCategories[group] = [];
+          renderCategoryChips(group);
+        });
+        ["directors", "writers", "cast"].forEach((role) => {
+          selectedPeople[role] = [];
+          renderPeopleChips(role);
+          document.getElementById(role + "-search").value = "";
+          document.getElementById(role + "-suggestions").replaceChildren();
         });
         resetGenreSearch();
         updateGenreControls();
@@ -1129,7 +1489,12 @@
         titleType: form.elements.titleType.value,
         startYear: Number(yearInput.value),
         runtimeMinutes: Number(runtimeInput.value),
-        genres
+        genres,
+        countries: selectedCategories.countries.slice(),
+        languages: selectedCategories.languages.slice(),
+        directors: selectedPeople.directors.map((person) => person.id),
+        writers: selectedPeople.writers.map((person) => person.id),
+        cast: selectedPeople.cast.map((person) => person.id)
       };
 
       submitButton.disabled = true;
@@ -1142,15 +1507,26 @@
         });
         const data = await response.json();
         if (!response.ok) {
-          if (data.detail && data.detail.unsupportedGenres) {
-            throw new Error("Gênero(s) não reconhecido(s): " + data.detail.unsupportedGenres.join(", ") + ". Escolha na lista disponível.");
+          if (data.detail && data.detail.unsupported) {
+            const details = Object.entries(data.detail.unsupported)
+              .map(([category, values]) => category + ": " + values.join(", "))
+              .join(" · ");
+            throw new Error(data.detail.message + " " + details);
           }
           const detail = data.detail;
           throw new Error(typeof detail === "string" ? detail : "Confira os valores preenchidos e tente novamente.");
         }
 
         const rating = Number(data.estimatedRating);
-        showResult(rating, data.ratingScale, payload);
+        showResult(
+          rating,
+          Number(data.lowerBound),
+          Number(data.upperBound),
+          data.ratingScale,
+          payload,
+          data.explanations || [],
+          data.uncertaintyMethod
+        );
         addToHistory(payload, rating);
         showMessage(resultMessage, "Previsão calculada com sucesso. É uma estimativa do modelo, não uma nota oficial.", "success");
       } catch (error) {
@@ -1164,7 +1540,9 @@
     syncRanges();
     renderChips([]);
     renderHistory();
-    Promise.all([loadGenres(), checkApiStatus()]).catch((error) => {
+    ["countries", "languages"].forEach(renderCategoryChips);
+    ["directors", "writers", "cast"].forEach(renderPeopleChips);
+    Promise.all([loadGenres(), loadFeatureOptions(), checkApiStatus(), loadModelInfo()]).catch((error) => {
       genreCount.textContent = "Falha ao carregar";
       showMessage(formMessage, error.message, "error");
     });

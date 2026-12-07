@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,10 +14,18 @@ class TreinarModeloCampeaoTests(unittest.TestCase):
         data = pd.DataFrame(
             [
                 {
+                    "tconst": f"tt{index}",
                     "startYear": 1980 + index,
                     "runtimeMinutes": 80 + index,
                     "genres": "Drama,Comedy" if index % 2 else "Action",
                     "titleType": "movie" if index % 3 else "tvSeries",
+                    "decade": (1980 + index) // 10 * 10,
+                    "genreCount": 2 if index % 2 else 1,
+                    "countries": "us" if index % 2 else "gb",
+                    "languages": "en",
+                    "directors": f"nm{index % 5:07d}",
+                    "writers": f"nm{index % 7:07d}",
+                    "cast": f"nm{index % 11:07d}",
                     "averageRating": 4.0 + index % 6,
                     "numVotes": 100 + index,
                 }
@@ -30,6 +39,11 @@ class TreinarModeloCampeaoTests(unittest.TestCase):
 
             loaded_model = joblib.load(model_path)
             prediction = loaded_model.predict(data.iloc[:1])
+            metadata = model_path.with_suffix(".metadata.json")
+            self.assertTrue(metadata.is_file())
+            metadata_contents = json.loads(metadata.read_text(encoding="utf-8"))
+            self.assertEqual(metadata_contents["trainingRows"], len(data))
+            self.assertEqual(metadata_contents["modelVersion"], "2.0.0")
 
         self.assertEqual(rows_trained, len(data))
         self.assertEqual(len(prediction), 1)
