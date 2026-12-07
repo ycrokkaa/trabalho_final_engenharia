@@ -78,29 +78,43 @@ grandes do IMDb e pode demorar.
 
 ### 3. Instale as bibliotecas do projeto
 
-No terminal aberto dentro da pasta do projeto, execute cada comando:
+No terminal aberto dentro da pasta do projeto, execute estes comandos **um de
+cada vez, na ordem abaixo**. Espere cada comando terminar antes de executar o
+próximo:
 
 ```powershell
 py -m venv .venv
+```
+
+```powershell
 .\.venv\Scripts\Activate.ps1
+```
+
+```powershell
 python --version
+```
+
+```powershell
 python -m pip install -r requirements.txt
 ```
 
 O primeiro comando cria um ambiente isolado usando a versão padrão do Python
-instalada no computador. Assim, ele não exige especificamente a versão 3.13 e
-também pode criar o ambiente com Python 3.14 ou mais recente. Depois de ativado,
-confirme que `python --version` mostra **3.13 ou mais recente** e que `(.venv)`
-aparece no início da linha do terminal. O projeto foi testado com Python 3.13;
-criar o ambiente com uma versão mais nova não garante que todas as bibliotecas
-e funções do projeto já sejam compatíveis com ela. O último comando instala as
-bibliotecas necessárias; espere até ele terminar.
+instalada no computador. O segundo ativa esse ambiente; `(.venv)` deve aparecer
+no início da linha do terminal. O terceiro confere a versão ativa: ela deve ser
+**3.13 ou mais recente**. O projeto foi testado com Python 3.13; usar uma versão
+mais nova não garante que todas as bibliotecas e funções já sejam compatíveis.
+O quarto comando instala as bibliotecas necessárias; espere até ele terminar.
 
 Se o PowerShell bloquear a ativação do ambiente, execute este comando **na mesma
 janela** e tente ativar novamente:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+Depois, ative o ambiente:
+
+```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
