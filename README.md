@@ -33,8 +33,10 @@ grandes do IMDb e pode demorar.
 ### 1. Instale o Python
 
 1. Abra a página oficial de downloads do [Python para Windows](https://www.python.org/downloads/windows/).
-2. Na lista de versões, escolha a versão mais recente da série **Python 3.13** e
-   baixe o instalador **Windows installer (64-bit)**.
+2. Escolha **Python 3.13 ou mais recente** e baixe o instalador
+   **Windows installer (64-bit)**. O projeto foi testado com Python 3.13;
+   versões mais novas podem ser usadas para criar o ambiente, mas ainda não
+   foram validadas pelo projeto.
 3. Execute o instalador. Na primeira tela, marque **Add python.exe to PATH** e
    clique em **Install Now**.
 4. Quando a instalação terminar, feche e abra novamente o PowerShell. Para abrir,
@@ -45,9 +47,10 @@ grandes do IMDb e pode demorar.
    py --version
    ```
 
-   Deve aparecer algo como `Python 3.13.x`. Se aparecer que `py` não foi
-   encontrado, feche e abra o PowerShell novamente. Se continuar, reinstale o
-   Python e confirme que marcou **Add python.exe to PATH**.
+   Deve aparecer `Python 3.13.x` ou uma versão mais nova, como `Python 3.14.x`.
+   Se aparecer que `py` não foi encontrado, feche e abra o PowerShell novamente.
+   Se continuar, reinstale o Python e confirme que marcou **Add python.exe to
+   PATH**.
 
 ### 2. Baixe os arquivos do projeto
 
@@ -78,14 +81,20 @@ grandes do IMDb e pode demorar.
 No terminal aberto dentro da pasta do projeto, execute cada comando:
 
 ```powershell
-py -3.13 -m venv .venv
+py -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python --version
 python -m pip install -r requirements.txt
 ```
 
-O primeiro comando cria um ambiente isolado para este projeto. Depois de ativado,
-o nome `(.venv)` deve aparecer no início da linha do terminal. O último comando
-instala as bibliotecas necessárias; espere até ele terminar.
+O primeiro comando cria um ambiente isolado usando a versão padrão do Python
+instalada no computador. Assim, ele não exige especificamente a versão 3.13 e
+também pode criar o ambiente com Python 3.14 ou mais recente. Depois de ativado,
+confirme que `python --version` mostra **3.13 ou mais recente** e que `(.venv)`
+aparece no início da linha do terminal. O projeto foi testado com Python 3.13;
+criar o ambiente com uma versão mais nova não garante que todas as bibliotecas
+e funções do projeto já sejam compatíveis com ela. O último comando instala as
+bibliotecas necessárias; espere até ele terminar.
 
 Se o PowerShell bloquear a ativação do ambiente, execute este comando **na mesma
 janela** e tente ativar novamente:
