@@ -126,6 +126,7 @@ class CleanChunkTests(unittest.TestCase):
             pd.DataFrame(
                 [
                     ["tt1", "movie", "Film", 2020, 100, "Drama,Comedy", 7.5, 120],
+                    ["tt2", "movie", "Film Two", 2019, 90, "Drama", 6.5, 110],
                 ],
                 columns=[
                     "tconst",
@@ -157,7 +158,7 @@ class CleanChunkTests(unittest.TestCase):
                 compression="gzip",
             )
             pd.DataFrame(
-                [["tt1", "US", "en", "1"], ["tt1", "FR", "fr", "0"]],
+                [["tt1", "US", "en", 1], ["tt1", "FR", "fr", 0]],
                 columns=["titleId", "region", "language", "isOriginalTitle"],
             ).to_csv(
                 raw_dir / "title.akas.tsv.gz",
@@ -184,7 +185,7 @@ class CleanChunkTests(unittest.TestCase):
 
             result = pd.read_csv(processed_path)
             people = pd.read_csv(processed_path.parent / "imdb_people.csv")
-            self.assertEqual(enriched_rows, 1)
+            self.assertEqual(enriched_rows, 2)
             self.assertEqual(result.loc[0, "decade"], 2020)
             self.assertEqual(result.loc[0, "genreCount"], 2)
             self.assertEqual(result.loc[0, "countries"], "us")
@@ -192,6 +193,8 @@ class CleanChunkTests(unittest.TestCase):
             self.assertEqual(result.loc[0, "directors"], "nm1")
             self.assertEqual(result.loc[0, "writers"], "nm2")
             self.assertEqual(result.loc[0, "cast"], "nm3,nm4")
+            self.assertEqual(result.loc[1, "countries"], UNAVAILABLE_CATEGORY_TOKEN)
+            self.assertEqual(result.loc[1, "languages"], UNAVAILABLE_CATEGORY_TOKEN)
             self.assertEqual(set(people["nconst"]), {"nm1", "nm2", "nm3", "nm4"})
 
     def test_quick_profile_needs_only_basics_and_ratings(self):

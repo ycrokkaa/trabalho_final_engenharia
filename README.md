@@ -231,6 +231,10 @@ Os quatro arquivos adicionais somam cerca de **1,73 GB comprimidos** no momento
 da consulta. A primeira execução precisa de internet, espaço em disco e tempo
 para baixar e processar esses arquivos. O processamento de títulos é feito em
 blocos, e os arquivos de saída são substituídos atomicamente.
+Quando um título não tem país ou idioma disponível, o projeto grava um marcador
+interno de dado ausente. Isso evita que colunas sem valores causem erro no
+treinamento; não use o texto `"unknown"` como substituto, pois ele seria tratado
+como se fosse uma categoria real do IMDb.
 
 ```bash
 python -m scripts.preparar_dados_imdb                    # usa os arquivos já baixados

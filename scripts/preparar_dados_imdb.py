@@ -241,7 +241,8 @@ def _read_alias_features(
         chunksize=500_000,
     ):
         selected = chunk.loc[
-            chunk["titleId"].isin(title_ids) & chunk["isOriginalTitle"].eq("1")
+            chunk["titleId"].isin(title_ids)
+            & chunk["isOriginalTitle"].str.strip().eq("1")
         ]
         for title_id, region, language in selected[
             ["titleId", "region", "language"]
@@ -298,13 +299,16 @@ def enrich_dataset(raw_dir: Path, output_path: Path) -> int:
     def joined_values(values: dict[str, set[str]], title_id: str) -> str:
         return ",".join(sorted(values.get(title_id, set())))
 
+    def joined_category_values(values: dict[str, set[str]], title_id: str) -> str:
+        return joined_values(values, title_id) or UNAVAILABLE_CATEGORY_TOKEN
+
     data["decade"] = (data["startYear"] // 10 * 10).astype("int16")
     data["genreCount"] = data["genres"].str.split(",").str.len().astype("int8")
     data["countries"] = data["tconst"].map(
-        lambda title_id: joined_values(countries, title_id)
+        lambda title_id: joined_category_values(countries, title_id)
     )
     data["languages"] = data["tconst"].map(
-        lambda title_id: joined_values(languages, title_id)
+        lambda title_id: joined_category_values(languages, title_id)
     )
     data["directors"] = data["tconst"].map(
         lambda title_id: joined_values(directors, title_id)

@@ -15,11 +15,15 @@ UNAVAILABLE_CATEGORY_TOKEN = "__unavailable__"
 
 
 def normalize_optional_features(data: pd.DataFrame) -> pd.DataFrame:
-    """Represent unavailable multi-value features as empty strings."""
+    """Normalize optional text features and mark unavailable categories."""
     normalized = data.copy()
     for column in OPTIONAL_TEXT_FEATURES:
         if column in normalized.columns:
             normalized[column] = normalized[column].fillna("").astype(str)
+    for column in ("countries", "languages"):
+        if column in normalized.columns:
+            missing = normalized[column].str.strip().eq("")
+            normalized.loc[missing, column] = UNAVAILABLE_CATEGORY_TOKEN
     return normalized
 
 
