@@ -105,6 +105,7 @@ Para gerar os relatórios e usar mais informações, escolha **Completo**.
 | Download inicial | Cerca de 240 MB comprimidos: títulos e notas | Cerca de 1,96 GB comprimidos: os arquivos básicos e os de elenco, equipe, países e idiomas |
 | Informações usadas | Tipo, ano, duração e gêneros | As informações do modo rápido, mais país/idioma e histórico de direção, roteiro e elenco |
 | Treino | Até 30 mil títulos e 25 árvores | Todos os títulos preparados e 100 árvores |
+| Correspondência exata com um título conhecido | Não: faltam elenco, equipe, países e idiomas | Sim, se todos os recursos coincidirem com um único registro |
 | Tempo e precisão | Mais rápido, com possível perda de precisão e sem avaliação completa | Mais demorado e abrangente; permite comparar modelos e medir o desempenho |
 | Relatórios/gráficos | Não são gerados | Gerados pela avaliação |
 
@@ -390,10 +391,10 @@ python -m uvicorn scripts.api_imdb:app --reload
 Em <http://127.0.0.1:8000/> há uma interface em português, com tema escuro, que
 permite usar o modelo sem escrever JSON:
 
-- busca por título ou ID IMDb para consultar a nota registrada nos dados baixados;
 - campos de tipo, ano e duração, com controles deslizantes sincronizados;
 - busca e seleção de até cinco gêneros, mostrados como etiquetas removíveis;
-- seleção de países/idiomas da entrada original e busca de profissionais pelo nome;
+- seleção dos países, idiomas e profissionais registrados para o título;
+- correspondência exata com a nota registrada quando todos os recursos identificam um único registro;
 - exemplos prontos para os quatro tipos de título;
 - resultado em medidor animado, com faixa de incerteza aproximada, explicações e estrelas;
 - histórico das últimas estimativas, guardado no navegador, para refazer consultas com um clique;
@@ -407,11 +408,10 @@ permite usar o modelo sem escrever JSON:
 | `GET` | `/` | Interface web. |
 | `GET` | `/health` | Verifica se o serviço iniciou. |
 | `GET` | `/genres` | Lista os gêneros reconhecidos pelo modelo. |
-| `GET` | `/feature-options` | Lista países e idiomas aceitos pelo modelo. |
+| `GET` | `/feature-options` | Lista países e idiomas encontrados nos dados preparados. |
 | `GET` | `/people?q=nome` | Busca profissionais; exige pelo menos duas letras. |
-| `GET` | `/titles?q=título-ou-ID` | Busca título conhecido e retorna a nota registrada na base local. |
 | `GET` | `/model-info` | Versão, data, quantidade de dados e métricas de validação. |
-| `POST` | `/predict` | Estima a nota de um título. |
+| `POST` | `/predict` | Retorna uma correspondência exata única ou estima a nota do título. |
 | `GET` | `/docs` | Documentação interativa (Swagger). |
 
 ### Exemplo de uso
@@ -424,8 +424,8 @@ Campos de `POST /predict`:
 | `startYear` | inteiro de 1888 a 2100 |
 | `runtimeMinutes` | inteiro de 1 a 600 |
 | `genres` | de 1 a 5 gêneros reconhecidos pelo modelo (consulte `/genres`) |
-| `countries`, `languages` | listas opcionais de até 5 códigos (consulte `/feature-options`) |
-| `directors`, `writers`, `cast` | listas opcionais de IDs IMDb obtidos em `/people` |
+| `countries`, `languages` | listas opcionais de até 100 códigos (consulte `/feature-options`) |
+| `directors`, `writers`, `cast` | listas opcionais de até 100 IDs IMDb obtidos em `/people` |
 
 ```bash
 curl -X POST http://127.0.0.1:8000/predict \
@@ -433,21 +433,28 @@ curl -X POST http://127.0.0.1:8000/predict \
   -d '{"titleType":"movie","startYear":2026,"runtimeMinutes":110,"genres":["Drama","Comedy"],"countries":["us"],"languages":["en"],"directors":[],"writers":[],"cast":[]}'
 ```
 
-A resposta contém `estimatedRating`, `lowerBound`, `upperBound`, `ratingScale` e
-`explanations`. A faixa usa os percentis 10 e 90 das previsões individuais das
-árvores: é uma medida aproximada de dispersão, **não um intervalo calibrado**.
-As explicações são comparações locais com valores de referência, não atribuições
-causais. Opções desconhecidas retornam erro 422. Se modelo, metadados ou cadastro
-de pessoas estiverem ausentes, o serviço informa o comando para recriá-los.
+A resposta inclui `resultType`. Se os dados coincidirem com exatamente um
+registro, `resultType` será `exact_match` e `estimatedRating` será a nota
+armazenada nesse registro. Se não houver correspondência única, será
+`model_estimate`, com `lowerBound`, `upperBound` e `explanations`. A faixa usa os
+percentis 10 e 90 das previsões individuais das árvores; é aproximada, **não um
+intervalo calibrado**. Países e idiomas presentes no dataset, mas não
+reconhecidos pelo modelo, são ignorados na estimativa e listados em
+`ignoredOptions`. Gêneros ou profissionais desconhecidos retornam erro 422.
 
-Na interface, a busca de títulos conhecidos mostra separadamente a nota que está
-registrada no dataset IMDb baixado; essa consulta não é uma previsão e pode estar
-desatualizada em relação ao IMDb atual. Já `/predict` estima uma nota a partir
-das características informadas e não promete reproduzir a nota real. Se o
-arquivo processado estiver ausente, execute primeiro a preparação dos dados.
+A correspondência exata usa o conjunto de características do modelo, não o nome
+do filme: tipo, ano, duração, gêneros, países, idiomas, direção, roteiro e
+elenco. Se duas ou mais produções tiverem a mesma combinação, o sistema não
+escolhe uma nota arbitrariamente e usa a estimativa do modelo. No modo rápido,
+os dados de elenco, equipe, países e idiomas não estão disponíveis, então o
+sistema sempre estima. A nota de uma correspondência exata é a do snapshot IMDb
+baixado pelo projeto e pode estar desatualizada em relação ao IMDb atual.
+O campo de elenco corresponde aos até dez atores ou atrizes principais que o
+pipeline extrai do dataset, não necessariamente ao elenco completo exibido no
+IMDb.
 
-A nota estimada é experimental, não uma nota oficial nem garantia do resultado
-de um título.
+A estimativa é experimental, não uma nota oficial nem garantia do resultado de
+um título.
 
 ## Testes
 
@@ -457,7 +464,7 @@ python -m unittest discover -s tests -v
 
 Há testes para cada módulo: limpeza e junção dos dados, relatório exploratório,
 comparação de modelos, treino e salvamento do artefato, e a API (saúde, gêneros,
-página inicial, busca por título e validação de entradas).
+página inicial, correspondência exata por características e validação de entradas).
 
 ## Limitações
 

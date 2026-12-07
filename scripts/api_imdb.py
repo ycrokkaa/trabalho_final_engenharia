@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from bisect import bisect_left
 from contextlib import asynccontextmanager
@@ -37,11 +38,11 @@ class PredictionRequest(BaseModel):
     start_year: int = Field(alias="startYear", ge=1888, le=2100)
     runtime_minutes: int = Field(alias="runtimeMinutes", ge=1, le=600)
     genres: list[str] = Field(min_length=1, max_length=5)
-    countries: list[str] = Field(default_factory=list, max_length=5)
-    languages: list[str] = Field(default_factory=list, max_length=5)
-    directors: list[str] = Field(default_factory=list, max_length=5)
-    writers: list[str] = Field(default_factory=list, max_length=10)
-    cast: list[str] = Field(default_factory=list, max_length=10)
+    countries: list[str] = Field(default_factory=list, max_length=100)
+    languages: list[str] = Field(default_factory=list, max_length=100)
+    directors: list[str] = Field(default_factory=list, max_length=100)
+    writers: list[str] = Field(default_factory=list, max_length=100)
+    cast: list[str] = Field(default_factory=list, max_length=100)
 
     @field_validator("genres")
     @classmethod
@@ -76,7 +77,7 @@ class FeatureExplanation(BaseModel):
 
 
 class PredictionResponse(BaseModel):
-    """IMDb rating estimate and approximate tree-dispersion interval."""
+    """Exact IMDb record rating or model estimate with tree dispersion."""
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -86,6 +87,14 @@ class PredictionResponse(BaseModel):
     rating_scale: str = Field(default="IMDb 1-10", alias="ratingScale")
     uncertainty_method: str = Field(alias="uncertaintyMethod")
     explanations: list[FeatureExplanation]
+    result_type: Literal["model_estimate", "exact_match"] = Field(
+        default="model_estimate", alias="resultType"
+    )
+    matched_title: str | None = Field(default=None, alias="matchedTitle")
+    matched_title_id: str | None = Field(default=None, alias="matchedTitleId")
+    ignored_options: dict[str, list[str]] = Field(
+        default_factory=dict, alias="ignoredOptions"
+    )
 
 
 def _read_people(path: Path) -> tuple[dict[str, str], list[dict[str, str]]]:
@@ -104,39 +113,147 @@ def _read_people(path: Path) -> tuple[dict[str, str], list[dict[str, str]]]:
     return {person["id"]: person["name"] for person in records}, records
 
 
-def _read_title_catalog(path: Path) -> pd.DataFrame | None:
+def _normalized_tokens(value: object) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, (list, tuple, set)):
+        values = value
+    elif pd.isna(value):
+        return ()
+    else:
+        values = str(value).split(",")
+    return tuple(
+        sorted(
+            {
+                str(token).strip().casefold()
+                for token in values
+                if token is not None
+                and str(token).strip()
+                and str(token) not in {"\\N", UNAVAILABLE_CATEGORY_TOKEN}
+            }
+        )
+    )
+
+
+def _feature_signature(
+    title_type: str,
+    start_year: int,
+    runtime_minutes: int,
+    genres: object,
+    countries: object,
+    languages: object,
+    directors: object,
+    writers: object,
+    cast: object,
+) -> bytes:
+    signature = (
+        title_type.strip().casefold(),
+        int(start_year),
+        int(runtime_minutes),
+        _normalized_tokens(genres),
+        _normalized_tokens(countries),
+        _normalized_tokens(languages),
+        _normalized_tokens(directors),
+        _normalized_tokens(writers),
+        _normalized_tokens(cast),
+    )
+    serialized = json.dumps(signature, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).digest()
+
+
+def _read_exact_feature_matches(
+    path: Path,
+) -> tuple[
+    dict[bytes, tuple[int, str | None, str | None, float | None]] | None,
+    set[str],
+    set[str],
+]:
     if not path.is_file():
-        return None
-    data = pd.read_csv(
+        return None, set(), set()
+
+    columns = [
+        "tconst",
+        "primaryTitle",
+        "titleType",
+        "startYear",
+        "runtimeMinutes",
+        "genres",
+        "countries",
+        "languages",
+        "directors",
+        "writers",
+        "cast",
+        "averageRating",
+    ]
+    exact_matches: dict[
+        bytes, tuple[int, str | None, str | None, float | None]
+    ] = {}
+    countries: set[str] = set()
+    languages: set[str] = set()
+    for chunk in pd.read_csv(
         path,
-        usecols=[
-            "tconst",
-            "primaryTitle",
-            "titleType",
-            "startYear",
-            "averageRating",
-            "numVotes",
-        ],
+        usecols=columns,
         dtype={
             "tconst": "string",
             "primaryTitle": "string",
             "titleType": "string",
             "startYear": "Int16",
+            "runtimeMinutes": "Int16",
+            "genres": "string",
+            "countries": "string",
+            "languages": "string",
+            "directors": "string",
+            "writers": "string",
+            "cast": "string",
             "averageRating": "float32",
-            "numVotes": "Int64",
         },
-    ).dropna(
-        subset=[
-            "tconst",
-            "primaryTitle",
-            "titleType",
-            "startYear",
-            "averageRating",
-            "numVotes",
-        ]
-    )
-    data["searchTitle"] = data["primaryTitle"].str.casefold()
-    return data
+        chunksize=10_000,
+    ):
+        for (
+            title_id,
+            title,
+            title_type,
+            start_year,
+            runtime_minutes,
+            genres,
+            row_countries,
+            row_languages,
+            directors,
+            writers,
+            cast,
+            rating,
+        ) in chunk[columns].itertuples(index=False, name=None):
+            country_tokens = _normalized_tokens(row_countries)
+            language_tokens = _normalized_tokens(row_languages)
+            countries.update(
+                token for token in country_tokens if token != UNAVAILABLE_CATEGORY_TOKEN
+            )
+            languages.update(
+                token for token in language_tokens if token != UNAVAILABLE_CATEGORY_TOKEN
+            )
+            signature = _feature_signature(
+                title_type,
+                start_year,
+                runtime_minutes,
+                genres,
+                row_countries,
+                row_languages,
+                directors,
+                writers,
+                cast,
+            )
+            previous = exact_matches.get(signature)
+            if previous is None:
+                exact_matches[signature] = (
+                    1,
+                    str(title_id),
+                    str(title),
+                    float(rating),
+                )
+            else:
+                exact_matches[signature] = (previous[0] + 1, None, None, None)
+
+    return exact_matches, countries, languages
 
 
 def _supported_categories(model: Pipeline, transformer_name: str) -> set[str]:
@@ -267,15 +384,29 @@ def create_app(
         application.state.model = loaded_model
         application.state.model_metadata = loaded_metadata
         application.state.genres = _supported_categories(loaded_model, "generos")
-        application.state.countries = _supported_categories(loaded_model, "paises")
-        application.state.languages = _supported_categories(loaded_model, "idiomas")
+        application.state.model_countries = _supported_categories(loaded_model, "paises")
+        application.state.model_languages = _supported_categories(loaded_model, "idiomas")
         application.state.people = known_people
         application.state.people_records = people_records
         people_records.sort(key=lambda person: (person["name"].casefold(), person["id"]))
         application.state.people_search_keys = [
             person["name"].casefold() for person in people_records
         ]
-        application.state.title_catalog = _read_title_catalog(titles_file)
+        (
+            application.state.exact_feature_matches,
+            catalog_countries,
+            catalog_languages,
+        ) = _read_exact_feature_matches(titles_file)
+        if loaded_metadata.get("featureProfile") == "basico":
+            application.state.countries = set()
+            application.state.languages = set()
+        else:
+            application.state.countries = (
+                application.state.model_countries | catalog_countries
+            )
+            application.state.languages = (
+                application.state.model_languages | catalog_languages
+            )
         yield
 
     application = FastAPI(
@@ -333,54 +464,6 @@ def create_app(
                         break
         return {"people": matches[:limit]}
 
-    @application.get("/titles")
-    def search_titles(
-        request: Request,
-        q: str = Query(min_length=2, max_length=100),
-        limit: int = Query(default=10, ge=1, le=20),
-    ) -> dict[str, list[dict[str, str | int | float]]]:
-        catalog = request.app.state.title_catalog
-        if catalog is None:
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Busca de títulos indisponível: prepare os dados com "
-                    "`python -m scripts.preparar_dados_imdb`."
-                ),
-            )
-
-        query = q.strip().casefold()
-        if query.startswith("tt"):
-            matches = catalog[catalog["tconst"].str.casefold() == query]
-        else:
-            matches = catalog[
-                catalog["searchTitle"].str.contains(query, regex=False, na=False)
-            ]
-        matches = matches.sort_values(
-            ["numVotes", "primaryTitle"], ascending=[False, True]
-        ).head(limit)
-        titles = [
-            {
-                "id": str(title_id),
-                "title": str(title),
-                "titleType": str(title_type),
-                "startYear": int(start_year),
-                "rating": round(float(rating), 1),
-                "numVotes": int(num_votes),
-            }
-            for title_id, title, title_type, start_year, rating, num_votes in matches[
-                [
-                    "tconst",
-                    "primaryTitle",
-                    "titleType",
-                    "startYear",
-                    "averageRating",
-                    "numVotes",
-                ]
-            ].itertuples(index=False, name=None)
-        ]
-        return {"titles": titles}
-
     @application.get("/model-info")
     def model_info(request: Request) -> dict:
         return request.app.state.model_metadata
@@ -390,6 +473,52 @@ def create_app(
         payload: PredictionRequest, request: Request
     ) -> PredictionResponse:
         state = request.app.state
+        basic_profile = state.model_metadata.get("featureProfile") == "basico"
+        match_countries = (
+            [UNAVAILABLE_CATEGORY_TOKEN] if basic_profile else payload.countries
+        )
+        match_languages = (
+            [UNAVAILABLE_CATEGORY_TOKEN] if basic_profile else payload.languages
+        )
+        match_directors = [] if basic_profile else payload.directors
+        match_writers = [] if basic_profile else payload.writers
+        match_cast = [] if basic_profile else payload.cast
+        signature = _feature_signature(
+            payload.title_type,
+            payload.start_year,
+            payload.runtime_minutes,
+            payload.genres,
+            match_countries,
+            match_languages,
+            match_directors,
+            match_writers,
+            match_cast,
+        )
+        exact_match = (
+            state.exact_feature_matches.get(signature)
+            if state.exact_feature_matches is not None
+            else None
+        )
+        if (
+            not basic_profile
+            and exact_match is not None
+            and exact_match[0] == 1
+            and exact_match[1] is not None
+            and exact_match[2] is not None
+            and exact_match[3] is not None
+        ):
+            _, title_id, title, rating = exact_match
+            return PredictionResponse(
+                estimatedRating=round(rating, 1),
+                lowerBound=round(rating, 1),
+                upperBound=round(rating, 1),
+                uncertaintyMethod="Correspondencia única e exata com um registro do dataset IMDb.",
+                explanations=[],
+                resultType="exact_match",
+                matchedTitle=title,
+                matchedTitleId=title_id,
+            )
+
         unsupported = {
             "genres": sorted(set(payload.genres) - state.genres),
             "countries": sorted(set(payload.countries) - state.countries),
@@ -411,10 +540,29 @@ def create_app(
             )
 
         features = _feature_frame(payload)
-        basic_profile = state.model_metadata.get("featureProfile") == "basico"
         if basic_profile:
             features["countries"] = UNAVAILABLE_CATEGORY_TOKEN
             features["languages"] = UNAVAILABLE_CATEGORY_TOKEN
+        else:
+            ignored_options = {
+                "countries": sorted(
+                    set(payload.countries) - state.model_countries
+                ),
+                "languages": sorted(
+                    set(payload.languages) - state.model_languages
+                ),
+            }
+            features["countries"] = ",".join(
+                sorted(set(payload.countries) & state.model_countries)
+            )
+            features["languages"] = ",".join(
+                sorted(set(payload.languages) & state.model_languages)
+            )
+            ignored_options = {
+                key: values for key, values in ignored_options.items() if values
+            }
+        if basic_profile:
+            ignored_options = {}
         rating = float(state.model.predict(features)[0])
         lower, upper = _tree_interval(state.model, features)
         explanations = _explain_prediction(state.model, features)
@@ -430,6 +578,8 @@ def create_app(
             upperBound=round(upper, 2),
             uncertaintyMethod="Percentis 10-90 das previsoes individuais das arvores; intervalo aproximado, nao calibrado.",
             explanations=explanations,
+            resultType="model_estimate",
+            ignoredOptions=ignored_options,
         )
 
     return application

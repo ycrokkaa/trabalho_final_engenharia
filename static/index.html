@@ -194,19 +194,6 @@
     .form-content { padding: 24px 26px 26px; }
 
     .field { margin-bottom: 22px; }
-    .title-search-field { position: relative; }
-    .title-search-field .suggestions { top: 72px; }
-    .title-lookup-result {
-      margin-top: 12px;
-      padding: 12px;
-      border: 1px solid var(--line-strong);
-      border-radius: 10px;
-      background: var(--bg);
-    }
-    .title-lookup-result strong { display: block; color: var(--text); font-size: 13px; }
-    .title-lookup-rating { margin-top: 5px; color: var(--gold); font-size: 20px; font-weight: 800; }
-    .title-lookup-meta { margin-top: 4px; color: var(--muted); font-size: 11px; }
-
     .field label, .field-title {
       display: block;
       margin-bottom: 8px;
@@ -657,7 +644,7 @@
     <section class="intro">
       <p class="eyebrow">Engenharia de Sistemas Inteligentes · CK0444</p>
       <h1>Estime a nota de um título</h1>
-      <p>Informe o tipo, o ano, a duração e os gêneros. O modelo usa essas características para estimar uma nota na escala IMDb de 1 a 10.</p>
+      <p id="intro-description">Informe os dados do título. Se eles corresponderem a um único registro do dataset IMDb, a API mostra a nota registrada; caso contrário, estima a nota com o modelo.</p>
     </section>
 
     <div class="layout">
@@ -667,13 +654,6 @@
           <p>Preencha os campos abaixo ou escolha um exemplo para ver como funciona.</p>
         </div>
         <form id="prediction-form" class="form-content">
-          <div class="field title-search-field">
-            <label for="title-search">Consultar filme ou série que já existe</label>
-            <input id="title-search" type="search" autocomplete="off" placeholder="Nome do título ou ID IMDb (ex.: tt0111161)">
-            <div id="title-suggestions" class="suggestions" role="listbox"></div>
-            <p class="help">A busca mostra a nota registrada no dataset IMDb baixado. Para títulos fictícios, use a previsão abaixo.</p>
-            <div id="title-lookup-result" class="title-lookup-result" aria-live="polite" hidden></div>
-          </div>
           <div class="field">
             <label for="titleType">Tipo de título</label>
             <select id="titleType" name="titleType" required>
@@ -731,12 +711,12 @@
                 <div id="languages-selected" class="chip-row" aria-label="Idiomas selecionados"></div>
               </div>
             </div>
-            <p id="category-help" class="help">As opções vêm dos arquivos públicos de títulos alternativos do IMDb.</p>
+            <p id="category-help" class="help">Inclua todas as opções registradas para o título se quiser tentar uma correspondência exata; opções não usadas pelo modelo serão informadas no resultado.</p>
           </fieldset>
 
           <fieldset class="field">
             <legend class="field-title">Profissionais (opcional)</legend>
-            <p id="people-help" class="help">Busque pelo nome e selecione uma sugestão. O histórico considera somente títulos de anos anteriores.</p>
+            <p id="people-help" class="help">Busque pelo nome e selecione as pessoas registradas para o título. O elenco do dataset contém até dez atores ou atrizes principais.</p>
             <div class="person-fields">
               <div class="person-field">
                 <label for="directors-search">Direção</label>
@@ -771,7 +751,7 @@
         <section id="result-card" class="card" aria-labelledby="result-title">
           <div class="card-heading">
             <h2 id="result-title">Resultado da estimativa</h2>
-            <p>A resposta da API aparecerá aqui.</p>
+            <p id="result-description">A resposta da API aparecerá aqui.</p>
           </div>
           <div class="result-content">
             <div id="result-placeholder" class="result-placeholder">
@@ -816,10 +796,10 @@
 
         <section class="card info-card" aria-labelledby="history-title">
           <div class="history-head">
-            <h2 id="history-title">Últimas estimativas</h2>
+            <h2 id="history-title">Últimos resultados</h2>
             <button id="history-clear" class="link-button" type="button" hidden>Limpar</button>
           </div>
-          <p id="history-empty" class="history-empty">Suas estimativas aparecerão aqui. Clique em uma para refazer a consulta.</p>
+          <p id="history-empty" class="history-empty">Suas previsões e correspondências exatas aparecerão aqui.</p>
           <ul id="history-list" class="history-list"></ul>
         </section>
 
@@ -865,9 +845,6 @@
     const historyList = document.getElementById("history-list");
     const historyEmpty = document.getElementById("history-empty");
     const historyClear = document.getElementById("history-clear");
-    const titleSearchInput = document.getElementById("title-search");
-    const titleSuggestions = document.getElementById("title-suggestions");
-    const titleLookupResult = document.getElementById("title-lookup-result");
     const countrySelect = document.getElementById("country-option");
     const languageSelect = document.getElementById("language-option");
     const yearInput = form.elements.startYear;
@@ -879,7 +856,6 @@
     const availableCategories = { countries: new Set(), languages: new Set() };
     let peopleAvailable = true;
     const personSearchTimers = {};
-    let titleSearchTimer;
 
     const GAUGE_LENGTH = 326.73;
     const HISTORY_KEY = "imdb-previsoes";
@@ -954,6 +930,10 @@
     function categoryLabel(group, code) {
       const specialName = specialCategoryNames[group][code];
       if (specialName) return specialName;
+      const codeLabel = group === "countries" ? code.toUpperCase() : code;
+      const fallbackLabel = group === "countries"
+        ? "Outra região (" + codeLabel + ")"
+        : "Outro idioma (" + codeLabel + ")";
 
       try {
         const displayCode = group === "countries" ? code.toUpperCase() : code;
@@ -962,14 +942,17 @@
           return name.charAt(0).toLocaleUpperCase("pt-BR") + name.slice(1);
         }
       } catch {
-        return group === "countries" ? "Outra região" : "Outro idioma";
+        return fallbackLabel;
       }
 
-      return group === "countries" ? "Outra região" : "Outro idioma";
+      return fallbackLabel;
     }
 
-    function formatRating(value) {
-      return Number(value).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function formatRating(value, fractionDigits = 2) {
+      return Number(value).toLocaleString("pt-BR", {
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits
+      });
     }
 
     function showMessage(element, text, kind) {
@@ -987,6 +970,10 @@
       resultOutput.hidden = true;
       resultPlaceholder.hidden = false;
       gaugeBar.style.strokeDashoffset = GAUGE_LENGTH;
+      document.getElementById("result-title").textContent = "Resultado da estimativa";
+      document.getElementById("result-description").textContent =
+        "A resposta da API aparecerá aqui.";
+      document.querySelector(".explanation-panel").hidden = false;
     }
 
     /* ---------- sliders ---------- */
@@ -1115,8 +1102,8 @@
       const select = group === "countries" ? countrySelect : languageSelect;
       const value = select.value;
       if (!value || selectedCategories[group].includes(value)) return;
-      if (selectedCategories[group].length >= 5) {
-        showMessage(formMessage, "Selecione no máximo cinco opções para cada lista.", "error");
+      if (selectedCategories[group].length >= 100) {
+        showMessage(formMessage, "Selecione no máximo cem opções para cada lista.", "error");
         return;
       }
       selectedCategories[group].push(value);
@@ -1195,8 +1182,8 @@
           identifier.textContent = person.id;
           button.append(identifier);
           button.addEventListener("click", () => {
-            if (selectedPeople[role].length >= 10) {
-              showMessage(formMessage, "Selecione no máximo dez pessoas por categoria.", "error");
+            if (selectedPeople[role].length >= 100) {
+              showMessage(formMessage, "Selecione no máximo cem pessoas por categoria.", "error");
               return;
             }
             selectedPeople[role].push(person);
@@ -1211,72 +1198,6 @@
         showMessage(formMessage, error.message, "error");
       }
     }
-
-    async function searchTitles(query) {
-      titleSuggestions.replaceChildren();
-      if (query.trim().length < 2) return;
-      try {
-        const response = await fetch("/titles?q=" + encodeURIComponent(query.trim()));
-        if (!response.ok) {
-          const error = await response.json();
-          throw new Error(error.detail || "Busca de títulos indisponível.");
-        }
-        const data = await response.json();
-        if (data.titles.length === 0) {
-          titleLookupResult.textContent = "Nenhum título encontrado nos dados IMDb baixados.";
-          titleLookupResult.hidden = false;
-          return;
-        }
-        data.titles.forEach((title) => {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "suggestion-button";
-          button.setAttribute("role", "option");
-          button.textContent = title.title + " (" + title.startYear + ")";
-          const details = document.createElement("small");
-          details.textContent = title.rating.toFixed(1) + "/10 · " +
-            Number(title.numVotes).toLocaleString("pt-BR") + " votos · " + title.id;
-          button.append(details);
-          button.addEventListener("click", () => {
-            titleSearchInput.value = title.title;
-            titleSuggestions.replaceChildren();
-            titleLookupResult.replaceChildren();
-            const titleName = document.createElement("strong");
-            titleName.textContent = title.title + " (" + title.startYear + ")";
-            const rating = document.createElement("div");
-            rating.className = "title-lookup-rating";
-            rating.textContent = title.rating.toFixed(1) + " / 10";
-            const meta = document.createElement("div");
-            meta.className = "title-lookup-meta";
-            meta.textContent = "Nota registrada no dataset IMDb · " +
-              Number(title.numVotes).toLocaleString("pt-BR") + " votos · " + title.id;
-            titleLookupResult.append(titleName, rating, meta);
-            titleLookupResult.hidden = false;
-          });
-          titleSuggestions.append(button);
-        });
-      } catch (error) {
-        showMessage(formMessage, error.message, "error");
-      }
-    }
-
-    titleSearchInput.addEventListener("input", () => {
-      window.clearTimeout(titleSearchTimer);
-      titleLookupResult.hidden = true;
-      titleLookupResult.replaceChildren();
-      const query = titleSearchInput.value;
-      titleSearchTimer = window.setTimeout(() => searchTitles(query), 250);
-    });
-    titleSearchInput.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        window.clearTimeout(titleSearchTimer);
-        searchTitles(titleSearchInput.value);
-      }
-    });
-    titleSearchInput.addEventListener("blur", () => {
-      window.setTimeout(() => titleSuggestions.replaceChildren(), 180);
-    });
 
     function bindPeopleSearch(role) {
       const input = document.getElementById(role + "-search");
@@ -1321,8 +1242,12 @@
         (metadata.trainingMode === "rapido" ? " · modo rápido" : "");
       if (metadata.featureProfile === "basico") {
         peopleAvailable = false;
+        document.getElementById("intro-description").textContent =
+          "O modo rápido não inclui os dados necessários para identificar registros existentes; a nota será sempre estimada pelo modelo.";
+        document.getElementById("category-help").textContent =
+          "Países e idiomas não estão disponíveis no modo rápido. Use o modo completo para tentar uma correspondência exata.";
         document.getElementById("people-help").textContent =
-          "Busca de profissionais indisponível no modo rápido. Use o modo completo para incluir direção, roteiro e elenco.";
+          "Profissionais não estão disponíveis no modo rápido. Use o modo completo para incluir direção, roteiro e elenco e tentar correspondências exatas. O elenco usa até dez atores ou atrizes principais.";
         ["directors", "writers", "cast"].forEach((role) => {
           selectedPeople[role] = [];
           renderPeopleChips(role);
@@ -1379,7 +1304,7 @@
       ["countries", "languages"].forEach((group) => {
         selectedCategories[group] = (values[group] || [])
           .filter((value) => availableCategories[group].has(value))
-          .slice(0, 5);
+          .slice(0, 100);
         renderCategoryChips(group);
       });
       ["directors", "writers", "cast"].forEach((role) => {
@@ -1389,7 +1314,7 @@
           return;
         }
         const saved = peopleLabels[role] || [];
-        selectedPeople[role] = (values[role] || []).slice(0, 10).map((id, index) =>
+        selectedPeople[role] = (values[role] || []).slice(0, 100).map((id, index) =>
           saved[index] || { id, name: id }
         );
         renderPeopleChips(role);
@@ -1420,10 +1345,10 @@
       }
     }
 
-    function animateValue(target) {
+    function animateValue(target, fractionDigits = 2) {
       const element = document.getElementById("result-value");
       if (reduceMotion) {
-        element.textContent = formatRating(target);
+        element.textContent = formatRating(target, fractionDigits);
         return;
       }
       const start = performance.now();
@@ -1431,25 +1356,53 @@
       function step(now) {
         const progress = Math.min((now - start) / duration, 1);
         const eased = 1 - Math.pow(1 - progress, 3);
-        element.textContent = formatRating(target * eased);
+        element.textContent = formatRating(target * eased, fractionDigits);
         if (progress < 1) requestAnimationFrame(step);
       }
       requestAnimationFrame(step);
     }
 
-    function showResult(rating, lower, upper, scale, request, explanations, uncertaintyMethod) {
+    function showResult(
+      rating,
+      lower,
+      upper,
+      scale,
+      request,
+      explanations,
+      uncertaintyMethod,
+      resultType,
+      matchedTitle,
+      matchedTitleId,
+      ignoredOptions
+    ) {
+      const exactMatch = resultType === "exact_match";
       const tier = tierFor(rating);
       gaugeBar.style.setProperty("--tier", tier.color);
       document.getElementById("tier").style.setProperty("--tier-color", tier.color);
       document.getElementById("tier-label").textContent = tier.label + " da escala";
       document.getElementById("result-scale").textContent = scale || "Escala IMDb de 1 a 10";
-      document.getElementById("result-interval").textContent =
-        "Faixa aproximada: " + formatRating(lower) + "–" + formatRating(upper);
-      document.getElementById("summary").textContent =
-        typeLabels[request.titleType] + " · " + request.startYear + " · " + request.runtimeMinutes + " min · " +
-        request.genres.map(genreLabel).join(", ");
-      document.getElementById("uncertainty-note").textContent =
-        uncertaintyMethod || "A faixa representa a dispersão das árvores e não é um intervalo calibrado.";
+      document.getElementById("result-title").textContent = exactMatch
+        ? "Nota IMDb encontrada"
+        : "Resultado da estimativa";
+      document.getElementById("result-description").textContent = exactMatch
+        ? "Os dados informados correspondem a um único registro do dataset IMDb."
+        : "O valor abaixo é uma estimativa do modelo, não uma nota oficial.";
+      document.getElementById("result-interval").textContent = exactMatch
+        ? "Nota registrada · sem intervalo de previsão"
+        : "Faixa aproximada: " + formatRating(lower) + "–" + formatRating(upper);
+      document.getElementById("summary").textContent = exactMatch
+        ? matchedTitle + " · IMDb ID " + matchedTitleId
+        : typeLabels[request.titleType] + " · " + request.startYear + " · " + request.runtimeMinutes + " min · " +
+          request.genres.map(genreLabel).join(", ");
+      const ignored = Object.entries(ignoredOptions || {})
+        .flatMap(([group, values]) => values.map((value) =>
+          (group === "countries" ? "país" : "idioma") + ": " + categoryLabel(group, value)
+        ));
+      document.getElementById("uncertainty-note").textContent = exactMatch
+        ? uncertaintyMethod
+        : (uncertaintyMethod || "A faixa representa a dispersão das árvores e não é um intervalo calibrado.") +
+          (ignored.length ? " Ignorados pelo modelo: " + ignored.join(", ") + "." : "");
+      document.querySelector(".explanation-panel").hidden = exactMatch;
       const explanationList = document.getElementById("explanations-list");
       explanationList.replaceChildren();
       explanations.forEach((explanation) => {
@@ -1474,7 +1427,7 @@
       // forca o navegador a registrar o estado inicial antes da animacao
       void gaugeBar.getBoundingClientRect();
       gaugeBar.style.strokeDashoffset = String(GAUGE_LENGTH * (1 - Math.min(Math.max(rating, 0), 10) / 10));
-      animateValue(rating);
+      animateValue(rating, exactMatch ? 1 : 2);
 
       if (window.matchMedia("(max-width: 860px)").matches) {
         resultCard.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
@@ -1525,7 +1478,10 @@
 
         const score = document.createElement("span");
         score.className = "history-score";
-        score.textContent = formatRating(item.rating);
+        score.textContent = formatRating(
+          item.rating,
+          item.resultType === "exact_match" ? 1 : 2
+        );
 
         button.append(meta, score);
         button.addEventListener("click", () => {
@@ -1537,12 +1493,12 @@
       });
     }
 
-    function addToHistory(request, rating) {
+    function addToHistory(request, rating, resultType) {
       const people = {};
       ["directors", "writers", "cast"].forEach((role) => {
         people[role] = selectedPeople[role].map((person) => ({ ...person }));
       });
-      history = [{ request, rating, people }, ...history].slice(0, HISTORY_LIMIT);
+      history = [{ request, rating, resultType, people }, ...history].slice(0, HISTORY_LIMIT);
       saveHistory(history);
       renderHistory();
     }
@@ -1648,10 +1604,20 @@
           data.ratingScale,
           payload,
           data.explanations || [],
-          data.uncertaintyMethod
+          data.uncertaintyMethod,
+          data.resultType,
+          data.matchedTitle,
+          data.matchedTitleId,
+          data.ignoredOptions
         );
-        addToHistory(payload, rating);
-        showMessage(resultMessage, "Previsão calculada com sucesso. É uma estimativa do modelo, não uma nota oficial.", "success");
+        addToHistory(payload, rating, data.resultType);
+        showMessage(
+          resultMessage,
+          data.resultType === "exact_match"
+            ? "Correspondência exata: nota registrada no dataset IMDb."
+            : "Previsão calculada. É uma estimativa do modelo, não uma nota oficial.",
+          "success"
+        );
       } catch (error) {
         showMessage(formMessage, error.message || "Não foi possível conectar à API. Verifique se o servidor está em execução.", "error");
       } finally {

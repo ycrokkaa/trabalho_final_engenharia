@@ -45,20 +45,37 @@ class ApiIMDbTests(unittest.TestCase):
             columns=["nconst", "primaryName"],
         ).to_csv(cls.people_path, index=False)
         cls.titles_path = Path(cls.temporary_directory.name) / "imdb_titles.csv"
-        pd.DataFrame(
-            [
-                ["tt0111161", "The Shawshank Redemption", "movie", 1994, 9.3, 3271401],
-                ["tt9999999", "Sample Redemption", "movie", 2000, 7.2, 100],
-            ],
-            columns=[
-                "tconst",
-                "primaryTitle",
-                "titleType",
-                "startYear",
-                "averageRating",
-                "numVotes",
-            ],
-        ).to_csv(cls.titles_path, index=False)
+        cls.title_rows = [
+            {
+                "tconst": "tt0111161",
+                "primaryTitle": "The Shawshank Redemption",
+                "titleType": "movie",
+                "startYear": 1994,
+                "runtimeMinutes": 142,
+                "genres": "Drama",
+                "countries": "br,ca,fr,gb,us,za",
+                "languages": "en,es,fr,ja,ru,sv",
+                "directors": "nm0000000",
+                "writers": "nm0000001",
+                "cast": "nm0000002",
+                "averageRating": 9.3,
+            },
+            {
+                "tconst": "tt9999999",
+                "primaryTitle": "Sample Redemption",
+                "titleType": "movie",
+                "startYear": 2000,
+                "runtimeMinutes": 100,
+                "genres": "Drama",
+                "countries": "us",
+                "languages": "en",
+                "directors": "nm0000000",
+                "writers": "nm0000001",
+                "cast": "nm0000002",
+                "averageRating": 7.2,
+            },
+        ]
+        pd.DataFrame(cls.title_rows).to_csv(cls.titles_path, index=False)
         cls.client = TestClient(
             create_app(
                 model=cls.model,
@@ -95,19 +112,106 @@ class ApiIMDbTests(unittest.TestCase):
         self.assertEqual(info.json()["modelVersion"], "test")
         self.assertEqual(people.json()["people"][0]["name"], "Test Actor")
 
-    def test_title_lookup_returns_recorded_rating_by_title_or_imdb_id(self):
-        by_title = self.client.get("/titles", params={"q": "Shawshank Redemption"})
-        by_id = self.client.get("/titles", params={"q": "tt0111161"})
-        not_found = self.client.get("/titles", params={"q": "not-a-real-film"})
+    def test_exact_input_match_returns_the_recorded_imdb_rating(self):
+        response = self.client.post(
+            "/predict",
+            json={
+                "titleType": "movie",
+                "startYear": 1994,
+                "runtimeMinutes": 142,
+                "genres": ["Drama"],
+                "countries": ["US", "GB", "FR", "CA", "BR", "ZA"],
+                "languages": ["SV", "RU", "JA", "FR", "ES", "EN"],
+                "directors": ["nm0000000"],
+                "writers": ["nm0000001"],
+                "cast": ["nm0000002"],
+            },
+        )
 
-        self.assertEqual(by_title.status_code, 200)
-        self.assertEqual(by_title.json()["titles"][0]["rating"], 9.3)
-        self.assertEqual(by_title.json()["titles"][0]["numVotes"], 3271401)
-        self.assertEqual(by_id.json()["titles"][0]["id"], "tt0111161")
-        self.assertEqual(by_id.json()["titles"][0]["rating"], 9.3)
-        self.assertEqual(not_found.json()["titles"], [])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["resultType"], "exact_match")
+        self.assertEqual(response.json()["estimatedRating"], 9.3)
+        self.assertEqual(response.json()["matchedTitle"], "The Shawshank Redemption")
+        self.assertEqual(response.json()["matchedTitleId"], "tt0111161")
+        self.assertEqual(response.json()["lowerBound"], 9.3)
+        self.assertEqual(response.json()["upperBound"], 9.3)
+        self.assertEqual(response.json()["explanations"], [])
 
-    def test_title_lookup_explains_when_processed_data_is_missing(self):
+    def test_duplicate_feature_matches_fall_back_to_model_estimate(self):
+        duplicate_path = Path(self.temporary_directory.name) / "duplicate_titles.csv"
+        duplicate_rows = [
+            *self.title_rows,
+            {
+                **self.title_rows[0],
+                "tconst": "tt0111162",
+                "primaryTitle": "Another title with same features",
+                "averageRating": 8.1,
+            },
+        ]
+        pd.DataFrame(duplicate_rows).to_csv(duplicate_path, index=False)
+        with TestClient(
+            create_app(
+                model=self.model,
+                people_path=self.people_path,
+                titles_path=duplicate_path,
+                model_metadata={"modelVersion": "test"},
+            )
+        ) as client:
+            response = client.post(
+                "/predict",
+                json={
+                    "titleType": "movie",
+                    "startYear": 1994,
+                    "runtimeMinutes": 142,
+                    "genres": ["Drama"],
+                    "countries": ["US", "GB", "FR", "CA", "BR", "ZA"],
+                    "languages": ["SV", "RU", "JA", "FR", "ES", "EN"],
+                    "directors": ["nm0000000"],
+                    "writers": ["nm0000001"],
+                    "cast": ["nm0000002"],
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["resultType"], "model_estimate")
+        self.assertIsNone(response.json()["matchedTitle"])
+
+    def test_missing_country_and_language_values_match_empty_inputs(self):
+        unknown_categories_path = Path(self.temporary_directory.name) / "unknown_categories.csv"
+        row = {
+            **self.title_rows[1],
+            "tconst": "tt9999998",
+            "primaryTitle": "Unknown categories",
+            "countries": UNAVAILABLE_CATEGORY_TOKEN,
+            "languages": UNAVAILABLE_CATEGORY_TOKEN,
+        }
+        pd.DataFrame([row]).to_csv(unknown_categories_path, index=False)
+        with TestClient(
+            create_app(
+                model=self.model,
+                people_path=self.people_path,
+                titles_path=unknown_categories_path,
+                model_metadata={"modelVersion": "test"},
+            )
+        ) as client:
+            response = client.post(
+                "/predict",
+                json={
+                    "titleType": "movie",
+                    "startYear": 2000,
+                    "runtimeMinutes": 100,
+                    "genres": ["Drama"],
+                    "directors": ["nm0000000"],
+                    "writers": ["nm0000001"],
+                    "cast": ["nm0000002"],
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["resultType"], "exact_match")
+        self.assertEqual(response.json()["estimatedRating"], 7.2)
+
+    def test_prediction_still_works_without_processed_data(self):
         missing_catalog = Path(self.temporary_directory.name) / "missing.csv"
         with TestClient(
             create_app(
@@ -117,10 +221,18 @@ class ApiIMDbTests(unittest.TestCase):
                 model_metadata={"modelVersion": "test"},
             )
         ) as client:
-            response = client.get("/titles", params={"q": "Shawshank"})
+            response = client.post(
+                "/predict",
+                json={
+                    "titleType": "movie",
+                    "startYear": 2026,
+                    "runtimeMinutes": 110,
+                    "genres": ["Drama"],
+                },
+            )
 
-        self.assertEqual(response.status_code, 503)
-        self.assertIn("prepare os dados", response.json()["detail"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["resultType"], "model_estimate")
 
     def test_homepage_serves_the_portuguese_prediction_form(self):
         response = self.client.get("/")
@@ -130,7 +242,9 @@ class ApiIMDbTests(unittest.TestCase):
         self.assertIn("Estime a nota de um título", response.text)
         self.assertIn('fetch("/predict"', response.text)
         self.assertIn('fetch("/model-info")', response.text)
-        self.assertIn('fetch("/titles?q="', response.text)
+        self.assertIn('resultType === "exact_match"', response.text)
+        self.assertIn('metadata.featureProfile === "basico"', response.text)
+        self.assertIn("até dez atores ou atrizes principais", response.text)
         self.assertIn('id="result-interval"', response.text)
 
     def test_predict_returns_a_rating_for_supported_input(self):
@@ -150,6 +264,7 @@ class ApiIMDbTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["resultType"], "model_estimate")
         self.assertIn("estimatedRating", response.json())
         self.assertLessEqual(response.json()["lowerBound"], response.json()["upperBound"])
         self.assertTrue(response.json()["explanations"])
