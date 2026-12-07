@@ -26,33 +26,154 @@ IMDb (datasets públicos) ─► pipeline de dados ─► avaliação temporal �
 
 ## Início rápido
 
-Recomendado: Python 3.10 ou superior. Execute os comandos na raiz do projeto, na ordem:
+Este guia é para Windows e pressupõe que você nunca instalou Python nem executou
+um projeto. Siga os passos na ordem. A primeira preparação baixa arquivos
+grandes do IMDb e pode demorar.
 
-```bash
-# 1. Dependências (recomendado: dentro de um ambiente virtual)
-python -m venv .venv
-source .venv/bin/activate        # Windows (PowerShell): .venv\Scripts\Activate.ps1
+### 1. Instale o Python
+
+1. Abra a página oficial de downloads do [Python para Windows](https://www.python.org/downloads/windows/).
+2. Na lista de versões, escolha a versão mais recente da série **Python 3.13** e
+   baixe o instalador **Windows installer (64-bit)**.
+3. Execute o instalador. Na primeira tela, marque **Add python.exe to PATH** e
+   clique em **Install Now**.
+4. Quando a instalação terminar, feche e abra novamente o PowerShell. Para abrir,
+   procure **PowerShell** no menu Iniciar.
+5. Confira a instalação digitando:
+
+   ```powershell
+   py --version
+   ```
+
+   Deve aparecer algo como `Python 3.13.x`. Se aparecer que `py` não foi
+   encontrado, feche e abra o PowerShell novamente. Se continuar, reinstale o
+   Python e confirme que marcou **Add python.exe to PATH**.
+
+### 2. Baixe os arquivos do projeto
+
+1. Abra o [repositório do projeto no GitHub](https://github.com/ycrokkaa/trabalho_final_engenharia).
+2. Clique no botão verde **Code** e depois em **Download ZIP**.
+3. Abra a pasta de Downloads e extraia o arquivo ZIP. Não execute os comandos
+   dentro do ZIP: use a pasta extraída.
+4. Abra a pasta extraída. Clique com o botão direito em uma área vazia e escolha
+   **Open in Terminal** ou **Abrir no Terminal**. Se essa opção não aparecer,
+   abra o PowerShell e entre na pasta extraída. Por exemplo, se ela estiver em
+   Downloads:
+
+   ```powershell
+   cd "$HOME\Downloads\trabalho_final_engenharia-main"
+   ```
+
+   Se você extraiu em outro lugar, troque o caminho pelo local escolhido.
+5. Confirme que está na pasta certa:
+
+   ```powershell
+   Get-ChildItem
+   ```
+
+   A lista deve incluir `requirements.txt`, `scripts` e `static`.
+
+### 3. Instale as bibliotecas do projeto
+
+No terminal aberto dentro da pasta do projeto, execute cada comando:
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-
-# 2. Baixar e preparar os dados
-python -m scripts.preparar_dados_imdb
-
-# 3. Avaliar os candidatos, gerar metricas e graficos
-python -m scripts.avaliar_modelos
-
-# 4. Treinar e salvar o modelo escolhido pela avaliacao temporal
-python -m scripts.treinar_modelo_campeao
-
-# 5. Subir a API e a interface
-python -m uvicorn scripts.api_imdb:app --reload
 ```
 
-Depois, abra <http://127.0.0.1:8000/> para a interface visual ou
-<http://127.0.0.1:8000/docs> para a documentação interativa da API.
+O primeiro comando cria um ambiente isolado para este projeto. Depois de ativado,
+o nome `(.venv)` deve aparecer no início da linha do terminal. O último comando
+instala as bibliotecas necessárias; espere até ele terminar.
 
-> Os dados (`data/raw/`, `data/processed/`) e o modelo (`models/*.joblib`) são
-> gerados localmente e não são versionados no Git. A API só inicia depois que o
-> modelo, os metadados e o cadastro reduzido de profissionais foram gerados.
+Se o PowerShell bloquear a ativação do ambiente, execute este comando **na mesma
+janela** e tente ativar novamente:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+### 4. Baixe e prepare os dados do IMDb
+
+```powershell
+python -m scripts.preparar_dados_imdb
+```
+
+É necessário ter internet e espaço livre em disco. Os quatro datasets extras
+somam cerca de **1,73 GB comprimidos**, além dos arquivos básicos de títulos e
+notas; depois de extraídos, ocupam mais espaço.
+O comando pode levar bastante tempo e mostra o progresso no terminal. Não feche
+a janela. Se for executado novamente, os arquivos já baixados são reutilizados.
+
+### 5. Compare os modelos e gere os gráficos
+
+```powershell
+python -m scripts.avaliar_modelos
+```
+
+Esse passo testa os candidatos, salva as métricas e cria os gráficos em
+`reports`. Ele também pode levar alguns minutos.
+
+### 6. Treine o modelo usado pela API
+
+```powershell
+python -m scripts.treinar_modelo_campeao
+```
+
+O treinamento completo pode demorar bastante. Nesta máquina, levou cerca de
+**33 minutos**. Espere a mensagem de conclusão antes de seguir.
+
+### 7. Inicie o site e a API
+
+```powershell
+python -m uvicorn scripts.api_imdb:app --host 127.0.0.1 --port 8081
+```
+
+Deixe esse terminal aberto. Quando aparecer a mensagem de que o servidor está
+rodando, abra no navegador:
+
+- [Interface para fazer previsões](http://127.0.0.1:8081/)
+- [Documentação interativa da API](http://127.0.0.1:8081/docs)
+
+Na interface, preencha os campos e clique em **Estimar nota**. Para testar pela
+documentação, abra `POST /predict`, clique em **Try it out**, cole o exemplo
+abaixo e clique em **Execute**:
+
+```json
+{
+  "titleType": "movie",
+  "startYear": 2026,
+  "runtimeMinutes": 110,
+  "genres": ["drama"],
+  "countries": ["us"],
+  "languages": ["en"],
+  "directors": [],
+  "writers": [],
+  "cast": []
+}
+```
+
+Para encerrar o servidor, volte ao terminal e pressione **Ctrl+C**.
+
+> **Já tem os dados e o modelo?** Se `data/processed/imdb_people.csv`,
+> `models/modelo_imdb.joblib` e `models/modelo_imdb.metadata.json` já existem,
+> pule os passos 4, 5 e 6 e inicie diretamente no passo 7.
+>
+> Os dados e o modelo são criados localmente e não vêm no ZIP do GitHub. Por isso,
+> uma instalação nova precisa executar os passos de preparação e treinamento.
+
+### Se algo der errado
+
+- **`python` ou `py` não foi encontrado:** feche e abra o terminal novamente.
+  Se continuar, reinstale o Python marcando **Add python.exe to PATH**.
+- **Erro de ativação do `.venv`:** use o comando `Set-ExecutionPolicy` do passo 3.
+- **`WinError 10013` ao iniciar o servidor:** tente trocar a porta para `8765` no
+  comando e abra o endereço correspondente, por exemplo
+  <http://127.0.0.1:8765/>.
+- **Erro dizendo que o modelo ou o cadastro de pessoas não existe:** execute os
+  passos 4 e 6, nesta ordem, e tente iniciar o servidor novamente.
 
 ## Estrutura do projeto
 
