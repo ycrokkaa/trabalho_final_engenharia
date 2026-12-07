@@ -22,6 +22,7 @@ from scripts.model_features import UNAVAILABLE_CATEGORY_TOKEN
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = PROJECT_ROOT / "models" / "modelo_imdb.joblib"
 PEOPLE_PATH = PROJECT_ROOT / "data" / "processed" / "imdb_people.csv"
+TITLES_PATH = PROJECT_ROOT / "data" / "processed" / "imdb_titles.csv"
 WEB_PAGE_PATH = PROJECT_ROOT / "static" / "index.html"
 
 
@@ -101,6 +102,41 @@ def _read_people(path: Path) -> tuple[dict[str, str], list[dict[str, str]]]:
         )
     ]
     return {person["id"]: person["name"] for person in records}, records
+
+
+def _read_title_catalog(path: Path) -> pd.DataFrame | None:
+    if not path.is_file():
+        return None
+    data = pd.read_csv(
+        path,
+        usecols=[
+            "tconst",
+            "primaryTitle",
+            "titleType",
+            "startYear",
+            "averageRating",
+            "numVotes",
+        ],
+        dtype={
+            "tconst": "string",
+            "primaryTitle": "string",
+            "titleType": "string",
+            "startYear": "Int16",
+            "averageRating": "float32",
+            "numVotes": "Int64",
+        },
+    ).dropna(
+        subset=[
+            "tconst",
+            "primaryTitle",
+            "titleType",
+            "startYear",
+            "averageRating",
+            "numVotes",
+        ]
+    )
+    data["searchTitle"] = data["primaryTitle"].str.casefold()
+    return data
 
 
 def _supported_categories(model: Pipeline, transformer_name: str) -> set[str]:
@@ -193,10 +229,12 @@ def create_app(
     metadata_path: Path | None = None,
     people_path: Path | None = None,
     model_metadata: dict | None = None,
+    titles_path: Path | None = None,
 ) -> FastAPI:
     """Create the API and load the trained artifact and supporting metadata."""
     metadata_file = metadata_path or model_path.with_suffix(".metadata.json")
     people_file = people_path or PEOPLE_PATH
+    titles_file = titles_path or TITLES_PATH
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -237,6 +275,7 @@ def create_app(
         application.state.people_search_keys = [
             person["name"].casefold() for person in people_records
         ]
+        application.state.title_catalog = _read_title_catalog(titles_file)
         yield
 
     application = FastAPI(
@@ -293,6 +332,54 @@ def create_app(
                     if len(matches) == limit:
                         break
         return {"people": matches[:limit]}
+
+    @application.get("/titles")
+    def search_titles(
+        request: Request,
+        q: str = Query(min_length=2, max_length=100),
+        limit: int = Query(default=10, ge=1, le=20),
+    ) -> dict[str, list[dict[str, str | int | float]]]:
+        catalog = request.app.state.title_catalog
+        if catalog is None:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Busca de títulos indisponível: prepare os dados com "
+                    "`python -m scripts.preparar_dados_imdb`."
+                ),
+            )
+
+        query = q.strip().casefold()
+        if query.startswith("tt"):
+            matches = catalog[catalog["tconst"].str.casefold() == query]
+        else:
+            matches = catalog[
+                catalog["searchTitle"].str.contains(query, regex=False, na=False)
+            ]
+        matches = matches.sort_values(
+            ["numVotes", "primaryTitle"], ascending=[False, True]
+        ).head(limit)
+        titles = [
+            {
+                "id": str(title_id),
+                "title": str(title),
+                "titleType": str(title_type),
+                "startYear": int(start_year),
+                "rating": round(float(rating), 1),
+                "numVotes": int(num_votes),
+            }
+            for title_id, title, title_type, start_year, rating, num_votes in matches[
+                [
+                    "tconst",
+                    "primaryTitle",
+                    "titleType",
+                    "startYear",
+                    "averageRating",
+                    "numVotes",
+                ]
+            ].itertuples(index=False, name=None)
+        ]
+        return {"titles": titles}
 
     @application.get("/model-info")
     def model_info(request: Request) -> dict:

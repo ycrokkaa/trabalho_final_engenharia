@@ -44,10 +44,26 @@ class ApiIMDbTests(unittest.TestCase):
             ],
             columns=["nconst", "primaryName"],
         ).to_csv(cls.people_path, index=False)
+        cls.titles_path = Path(cls.temporary_directory.name) / "imdb_titles.csv"
+        pd.DataFrame(
+            [
+                ["tt0111161", "The Shawshank Redemption", "movie", 1994, 9.3, 3271401],
+                ["tt9999999", "Sample Redemption", "movie", 2000, 7.2, 100],
+            ],
+            columns=[
+                "tconst",
+                "primaryTitle",
+                "titleType",
+                "startYear",
+                "averageRating",
+                "numVotes",
+            ],
+        ).to_csv(cls.titles_path, index=False)
         cls.client = TestClient(
             create_app(
                 model=cls.model,
                 people_path=cls.people_path,
+                titles_path=cls.titles_path,
                 model_metadata={
                     "modelVersion": "test",
                     "modelName": "Test Random Forest",
@@ -79,6 +95,33 @@ class ApiIMDbTests(unittest.TestCase):
         self.assertEqual(info.json()["modelVersion"], "test")
         self.assertEqual(people.json()["people"][0]["name"], "Test Actor")
 
+    def test_title_lookup_returns_recorded_rating_by_title_or_imdb_id(self):
+        by_title = self.client.get("/titles", params={"q": "Shawshank Redemption"})
+        by_id = self.client.get("/titles", params={"q": "tt0111161"})
+        not_found = self.client.get("/titles", params={"q": "not-a-real-film"})
+
+        self.assertEqual(by_title.status_code, 200)
+        self.assertEqual(by_title.json()["titles"][0]["rating"], 9.3)
+        self.assertEqual(by_title.json()["titles"][0]["numVotes"], 3271401)
+        self.assertEqual(by_id.json()["titles"][0]["id"], "tt0111161")
+        self.assertEqual(by_id.json()["titles"][0]["rating"], 9.3)
+        self.assertEqual(not_found.json()["titles"], [])
+
+    def test_title_lookup_explains_when_processed_data_is_missing(self):
+        missing_catalog = Path(self.temporary_directory.name) / "missing.csv"
+        with TestClient(
+            create_app(
+                model=self.model,
+                people_path=self.people_path,
+                titles_path=missing_catalog,
+                model_metadata={"modelVersion": "test"},
+            )
+        ) as client:
+            response = client.get("/titles", params={"q": "Shawshank"})
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("prepare os dados", response.json()["detail"])
+
     def test_homepage_serves_the_portuguese_prediction_form(self):
         response = self.client.get("/")
 
@@ -87,6 +130,7 @@ class ApiIMDbTests(unittest.TestCase):
         self.assertIn("Estime a nota de um título", response.text)
         self.assertIn('fetch("/predict"', response.text)
         self.assertIn('fetch("/model-info")', response.text)
+        self.assertIn('fetch("/titles?q="', response.text)
         self.assertIn('id="result-interval"', response.text)
 
     def test_predict_returns_a_rating_for_supported_input(self):
@@ -173,6 +217,7 @@ class ApiIMDbTests(unittest.TestCase):
                 create_app(
                     model=basic_model,
                     people_path=people_path,
+                    titles_path=Path(temporary_directory) / "missing-titles.csv",
                     model_metadata={"featureProfile": "basico"},
                 )
             ) as client:

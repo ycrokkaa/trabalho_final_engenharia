@@ -194,6 +194,18 @@
     .form-content { padding: 24px 26px 26px; }
 
     .field { margin-bottom: 22px; }
+    .title-search-field { position: relative; }
+    .title-search-field .suggestions { top: 72px; }
+    .title-lookup-result {
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      background: var(--bg);
+    }
+    .title-lookup-result strong { display: block; color: var(--text); font-size: 13px; }
+    .title-lookup-rating { margin-top: 5px; color: var(--gold); font-size: 20px; font-weight: 800; }
+    .title-lookup-meta { margin-top: 4px; color: var(--muted); font-size: 11px; }
 
     .field label, .field-title {
       display: block;
@@ -655,6 +667,13 @@
           <p>Preencha os campos abaixo ou escolha um exemplo para ver como funciona.</p>
         </div>
         <form id="prediction-form" class="form-content">
+          <div class="field title-search-field">
+            <label for="title-search">Consultar filme ou série que já existe</label>
+            <input id="title-search" type="search" autocomplete="off" placeholder="Nome do título ou ID IMDb (ex.: tt0111161)">
+            <div id="title-suggestions" class="suggestions" role="listbox"></div>
+            <p class="help">A busca mostra a nota registrada no dataset IMDb baixado. Para títulos fictícios, use a previsão abaixo.</p>
+            <div id="title-lookup-result" class="title-lookup-result" aria-live="polite" hidden></div>
+          </div>
           <div class="field">
             <label for="titleType">Tipo de título</label>
             <select id="titleType" name="titleType" required>
@@ -846,6 +865,9 @@
     const historyList = document.getElementById("history-list");
     const historyEmpty = document.getElementById("history-empty");
     const historyClear = document.getElementById("history-clear");
+    const titleSearchInput = document.getElementById("title-search");
+    const titleSuggestions = document.getElementById("title-suggestions");
+    const titleLookupResult = document.getElementById("title-lookup-result");
     const countrySelect = document.getElementById("country-option");
     const languageSelect = document.getElementById("language-option");
     const yearInput = form.elements.startYear;
@@ -857,6 +879,7 @@
     const availableCategories = { countries: new Set(), languages: new Set() };
     let peopleAvailable = true;
     const personSearchTimers = {};
+    let titleSearchTimer;
 
     const GAUGE_LENGTH = 326.73;
     const HISTORY_KEY = "imdb-previsoes";
@@ -1188,6 +1211,72 @@
         showMessage(formMessage, error.message, "error");
       }
     }
+
+    async function searchTitles(query) {
+      titleSuggestions.replaceChildren();
+      if (query.trim().length < 2) return;
+      try {
+        const response = await fetch("/titles?q=" + encodeURIComponent(query.trim()));
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.detail || "Busca de títulos indisponível.");
+        }
+        const data = await response.json();
+        if (data.titles.length === 0) {
+          titleLookupResult.textContent = "Nenhum título encontrado nos dados IMDb baixados.";
+          titleLookupResult.hidden = false;
+          return;
+        }
+        data.titles.forEach((title) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "suggestion-button";
+          button.setAttribute("role", "option");
+          button.textContent = title.title + " (" + title.startYear + ")";
+          const details = document.createElement("small");
+          details.textContent = title.rating.toFixed(1) + "/10 · " +
+            Number(title.numVotes).toLocaleString("pt-BR") + " votos · " + title.id;
+          button.append(details);
+          button.addEventListener("click", () => {
+            titleSearchInput.value = title.title;
+            titleSuggestions.replaceChildren();
+            titleLookupResult.replaceChildren();
+            const titleName = document.createElement("strong");
+            titleName.textContent = title.title + " (" + title.startYear + ")";
+            const rating = document.createElement("div");
+            rating.className = "title-lookup-rating";
+            rating.textContent = title.rating.toFixed(1) + " / 10";
+            const meta = document.createElement("div");
+            meta.className = "title-lookup-meta";
+            meta.textContent = "Nota registrada no dataset IMDb · " +
+              Number(title.numVotes).toLocaleString("pt-BR") + " votos · " + title.id;
+            titleLookupResult.append(titleName, rating, meta);
+            titleLookupResult.hidden = false;
+          });
+          titleSuggestions.append(button);
+        });
+      } catch (error) {
+        showMessage(formMessage, error.message, "error");
+      }
+    }
+
+    titleSearchInput.addEventListener("input", () => {
+      window.clearTimeout(titleSearchTimer);
+      titleLookupResult.hidden = true;
+      titleLookupResult.replaceChildren();
+      const query = titleSearchInput.value;
+      titleSearchTimer = window.setTimeout(() => searchTitles(query), 250);
+    });
+    titleSearchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        window.clearTimeout(titleSearchTimer);
+        searchTitles(titleSearchInput.value);
+      }
+    });
+    titleSearchInput.addEventListener("blur", () => {
+      window.setTimeout(() => titleSuggestions.replaceChildren(), 180);
+    });
 
     function bindPeopleSearch(role) {
       const input = document.getElementById(role + "-search");

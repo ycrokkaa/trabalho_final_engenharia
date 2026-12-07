@@ -390,6 +390,7 @@ python -m uvicorn scripts.api_imdb:app --reload
 Em <http://127.0.0.1:8000/> há uma interface em português, com tema escuro, que
 permite usar o modelo sem escrever JSON:
 
+- busca por título ou ID IMDb para consultar a nota registrada nos dados baixados;
 - campos de tipo, ano e duração, com controles deslizantes sincronizados;
 - busca e seleção de até cinco gêneros, mostrados como etiquetas removíveis;
 - seleção de países/idiomas da entrada original e busca de profissionais pelo nome;
@@ -408,6 +409,7 @@ permite usar o modelo sem escrever JSON:
 | `GET` | `/genres` | Lista os gêneros reconhecidos pelo modelo. |
 | `GET` | `/feature-options` | Lista países e idiomas aceitos pelo modelo. |
 | `GET` | `/people?q=nome` | Busca profissionais; exige pelo menos duas letras. |
+| `GET` | `/titles?q=título-ou-ID` | Busca título conhecido e retorna a nota registrada na base local. |
 | `GET` | `/model-info` | Versão, data, quantidade de dados e métricas de validação. |
 | `POST` | `/predict` | Estima a nota de um título. |
 | `GET` | `/docs` | Documentação interativa (Swagger). |
@@ -438,8 +440,14 @@ As explicações são comparações locais com valores de referência, não atri
 causais. Opções desconhecidas retornam erro 422. Se modelo, metadados ou cadastro
 de pessoas estiverem ausentes, o serviço informa o comando para recriá-los.
 
-A nota retornada é uma estimativa experimental, não uma nota oficial nem garantia
-do resultado de um título.
+Na interface, a busca de títulos conhecidos mostra separadamente a nota que está
+registrada no dataset IMDb baixado; essa consulta não é uma previsão e pode estar
+desatualizada em relação ao IMDb atual. Já `/predict` estima uma nota a partir
+das características informadas e não promete reproduzir a nota real. Se o
+arquivo processado estiver ausente, execute primeiro a preparação dos dados.
+
+A nota estimada é experimental, não uma nota oficial nem garantia do resultado
+de um título.
 
 ## Testes
 
@@ -449,7 +457,7 @@ python -m unittest discover -s tests -v
 
 Há testes para cada módulo: limpeza e junção dos dados, relatório exploratório,
 comparação de modelos, treino e salvamento do artefato, e a API (saúde, gêneros,
-página inicial e validação de entradas).
+página inicial, busca por título e validação de entradas).
 
 ## Limitações
 
